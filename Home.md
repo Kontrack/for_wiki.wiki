@@ -85,7 +85,3 @@
 - [Buy Offer 관계](./Buy-Offer-관계)
 
 ---
-
-## 이미지 추가하기
-
-![ERD 다이어그램](../images/erd_diagram.png)
