@@ -1,16 +1,91 @@
-# Stock Trading System Overview
+# 주식 거래 시스템 개요
 
-This system is designed to manage the data associated with a stock trading platform. Below is an explanation of the purpose of each entity and relationship in the database schema.
+이 시스템은 주식 거래 플랫폼에서 사용되는 데이터를 관리하기 위해 설계되었습니다. 각 엔티티(Entity)와 관계(Relation)의 역할은 아래와 같습니다.
 
-## Entities and Relationships
-1. **User**: Information about users who participate in the stock trading platform.
-2. **Stocks**: Information about stocks available for trading.
-3. **Own**: Manages stock ownership information.
-4. **Buy Offer**: Records buy orders from users.
-5. **Sell Offer**: Records sell orders from users.
-6. **Transactions**: Stores details about completed trades.
-7. **Remainder**: Tracks remaining stocks available for trade.
-8. **Pair**: Connects transactions with participants (buyers and sellers).
-9. **Trade**: Links completed buy and sell orders to a transaction.
+## 엔티티와 관계의 설명
+1. **User(사용자)**: 주식 거래 플랫폼에 참여하는 사용자의 정보를 관리합니다.
+2. **Stocks(주식)**: 거래 가능한 주식에 대한 정보를 저장합니다.
+3. **Own(소유)**: 사용자가 소유한 주식의 정보를 관리합니다.
+4. **Buy Offer(매수 제안)**: 사용자의 매수 주문을 기록합니다.
+5. **Sell Offer(매도 제안)**: 사용자의 매도 주문을 기록합니다.
+6. **Transactions(거래)**: 완료된 거래의 세부 정보를 저장합니다.
+7. **Remainder(잔여 주식)**: 거래 가능한 잔여 주식의 정보를 추적합니다.
+8. **Pair(거래 참여자)**: 거래와 참여자(매수자, 매도자)를 연결하는 역할을 합니다.
+9. **Trade(거래 매칭)**: 완료된 매수 및 매도 주문과 거래를 연결합니다.
 
-Each of these entities is crucial for supporting a functional stock trading system.
+이 모든 엔티티와 관계는 주식 거래 시스템이 원활하게 작동하는 데 필수적인 요소입니다.
+
+---
+
+# User 테이블
+
+## 역할
+`user` 테이블은 시스템 내에서 각 사용자의 정보를 저장합니다.
+
+### 컬럼 설명:
+- **user_key** (INT, PRIMARY KEY): 각 사용자를 식별하는 고유 키.
+- **id** (VARCHAR 32): 사용자의 로그인 ID.
+- **pw** (VARCHAR 32): 사용자의 비밀번호.
+- **cash_balance** (BIGINT): 사용자가 보유한 거래 가능 현금 잔액.
+
+이 테이블은 사용자의 계정 및 거래 가능 자금을 관리하는 데 필수적입니다.
+
+---
+
+# Stocks 테이블
+
+## 역할
+`stocks` 테이블은 거래 가능한 주식의 정보를 저장합니다.
+
+### 컬럼 설명:
+- **stock_id** (INT, PRIMARY KEY): 각 주식을 식별하는 고유 키.
+- **name** (VARCHAR 32): 주식의 이름.
+- **current_price** (INT): 주식의 현재 거래 가격.
+- **prev_price** (INT): 주식의 이전 거래 가격.
+
+이 테이블은 주식의 거래 정보를 저장하고 사용자가 거래할 수 있는 주식 정보를 관리합니다.
+
+---
+
+# Own 관계
+
+## 역할
+`own` 관계는 사용자와 그들이 보유한 주식을 연결하며, 사용자가 소유한 주식의 평균 구매 가격과 수량을 관리합니다.
+
+### 컬럼 설명:
+- **user_key** (FOREIGN KEY): `user` 테이블과의 외래 키.
+- **stock_id** (FOREIGN KEY): `stocks` 테이블과의 외래 키.
+- **avg_purchase** (NUMERIC 10,2): 사용자가 해당 주식을 구매한 평균 가격.
+- **volume** (INT): 사용자가 보유한 주식의 수량.
+
+이 관계는 사용자의 주식 포트폴리오를 추적하고 관리하는 데 필수적입니다.
+
+---
+
+# Buy Offer 관계
+
+## 역할
+`buy_offer` 관계는 사용자가 제시한 매수 주문을 저장하며, 사용자가 원하는 가격과 수량을 관리합니다.
+
+### 컬럼 설명:
+- **b_id** (INT, PRIMARY KEY): 각 매수 주문을 식별하는 고유 키.
+- **user_key** (FOREIGN KEY): `user` 테이블과의 외래 키.
+- **stock_id** (FOREIGN KEY): `stocks` 테이블과의 외래 키.
+- **price** (INT): 사용자가 주식을 구매하고자 하는 가격.
+- **volume** (INT): 사용자가 구매하고자 하는 주식의 수량.
+
+이 관계는 매수 주문을 관리하고 매도 주문과 매칭하여 거래를 성사시키는 데 필요합니다.
+
+---
+
+## 상세 정보
+- [User 테이블](./User-테이블)
+- [Stocks 테이블](./Stocks-테이블)
+- [Own 관계](./Own-관계)
+- [Buy Offer 관계](./Buy-Offer-관계)
+
+---
+
+## 이미지 추가하기
+
+![ERD 다이어그램](../images/erd_diagram.png)
