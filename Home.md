@@ -81,7 +81,7 @@ module ALU(
     output reg [31:0] alu_result
 );
 ```
-## 각 변수의 역할은 ALU.cpp과 마찬가지
+각 변수의 역할은 ALU.cpp과 마찬가지
 
 ### **내부 case문 구현**
 
@@ -107,11 +107,11 @@ always @(*) begin
     endcase
 end
 ```
-## 각 계산 방식 또한 ALU.cpp과 마찬가지
+각 계산 방식 또한 ALU.cpp과 마찬가지
 
 <img width="200" alt="image" src="https://github.com/user-attachments/assets/76750379-b790-44a3-9a28-efcd46e7d8d9" />
 
-##### 실행하기 전 ALU.cpp의 실행결과로 나온 mem 파일들을 vivado 프로젝트의 memory file로 옮겨줬다
+실행하기 전 ALU.cpp의 실행결과로 나온 mem 파일들을 vivado 프로젝트의 memory file로 옮겨줬다
 
 ### **출력 결과**
 <img width="538" alt="image" src="https://github.com/user-attachments/assets/540456b5-afc8-4087-ba0e-f78d0dd22525" />
