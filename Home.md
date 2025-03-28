@@ -3,10 +3,8 @@
 ### 1. ALU.cpp
 
 ```suggestion
-@GetMapping("/videos")
-public ResponseEntity<List<VideoListResponse>> getVideoRandomList() {
-    return new ResponseEntity<>(videoService.getRandomVideos(RANDOM_VIDEO_ACCESS_SIZE), HttpStatus.OK);
-}
+void ALU::compute(uint32_t operand1, uint32_t operand2,
+                  uint32_t shamt, uint32_t aluop, uint32_t *alu_result);
 ```
 
 #### **요구사항 조건에 따른 애플리케이션 설계**
