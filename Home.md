@@ -63,7 +63,7 @@ void ALU::compute(uint32_t operand1, uint32_t operand2,
 ### **출력 결과**
 <img width="168" alt="image" src="https://github.com/user-attachments/assets/7fecb802-a4ce-43f4-bd75-c5bc455f1ef2" />
 
-<sup>모두 성</sup>
+<sup>모두 성공</sup>
 
 <img width="514" alt="image" src="https://github.com/user-attachments/assets/80c7b890-fd30-42ae-8aa6-a624605ef5a0" />
 
