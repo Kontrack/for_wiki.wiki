@@ -1,7 +1,14 @@
 ## HW1: ALU implementation
 
 ### 1. ALU.cpp
-<script src="https://gist.github.com/Kontrack/691a2e50b86d542f45bd4174b9196917.js"></script>
+
+```suggestion
+@GetMapping("/videos")
+public ResponseEntity<List<VideoListResponse>> getVideoRandomList() {
+    return new ResponseEntity<>(videoService.getRandomVideos(RANDOM_VIDEO_ACCESS_SIZE), HttpStatus.OK);
+}
+```
+
 #### **요구사항 조건에 따른 애플리케이션 설계**
 1. **로그인 및 회원가입**: 사용자가 로그인하고, 새로운 계정을 생성할 수 있습니다. 로그인 시 ID와 비밀번호를 확인하며, 로그인 성공 시 주식 페이지로 리다이렉트됩니다.
 2. **주식 목록 조회 및 거래 내역**: 사용자는 주식 목록을 확인하고, 보유 주식 현황 및 개인 거래 내역을 조회할 수 있습니다. 주식의 가격 변동률이 색상으로 표시되어 한눈에 확인이 가능합니다.
