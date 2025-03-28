@@ -107,7 +107,7 @@ always @(*) begin
     endcase
 end
 ```
-각 계산 방식 또한 ALU.cpp과 마찬가지
+### 각 계산 방식 또한 ALU.cpp과 마찬가지
 
 <img width="200" alt="image" src="https://github.com/user-attachments/assets/76750379-b790-44a3-9a28-efcd46e7d8d9" />
 실행하기 전 ALU.cpp의 실행결과로 나온 mem 파일들을 vivado 프로젝트의 memory file로 옮겨줬다
@@ -116,7 +116,3 @@ end
 <img width="538" alt="image" src="https://github.com/user-attachments/assets/540456b5-afc8-4087-ba0e-f78d0dd22525" />
 
 <sup>모두 성공</sup>
-
-<img width="514" alt="image" src="https://github.com/user-attachments/assets/80c7b890-fd30-42ae-8aa6-a624605ef5a0" />
-
-<sup>보이는 것과 같이 mem파일이 잘 생성된 것을 확인 할 수 있다</sup>
