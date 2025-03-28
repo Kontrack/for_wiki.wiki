@@ -2,7 +2,7 @@
 
 ### 1. ALU.cpp
 
-```suggestion
+```cpp
 void ALU::compute(uint32_t operand1, uint32_t operand2,
                   uint32_t shamt, uint32_t aluop, uint32_t *alu_result);
 ```
