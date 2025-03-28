@@ -69,4 +69,54 @@ void ALU::compute(uint32_t operand1, uint32_t operand2,
 
 <sup>보이는 것과 같이 mem파일이 잘 생성된 것을 확인 할 수 있다</sup>
 
+### 1. ALU.v
 
+#### **모듈 선언**
+```verilog
+module ALU(
+    input  [31:0] operand1,
+    input  [31:0] operand2,
+    input  [4:0]  shamt,
+    input  [3:0]  funct,
+    output reg [31:0] alu_result
+);
+```
+각 변수의 역할은 ALU.cpp과 마찬가지
+
+### **내부 case문 구현**
+
+```verilog
+always @(*) begin
+    alu_result = 0;
+    case (funct)
+        `ALU_ADDU:   alu_result = operand1 + operand2;
+        `ALU_AND:    alu_result = operand1 & operand2;
+        `ALU_NOR:    alu_result = ~(operand1 | operand2);
+        `ALU_OR:     alu_result = operand1 | operand2;
+        `ALU_SLL:    alu_result = operand2 << shamt;
+        `ALU_SRA:    alu_result = $signed(operand2) >>> shamt;
+        `ALU_SRL:    alu_result = operand2 >> shamt;
+        `ALU_SUBU:   alu_result = operand1 - operand2;
+        `ALU_XOR:    alu_result = operand1 ^ operand2;
+        `ALU_SLT:    alu_result = ($signed(operand1) < $signed(operand2)) ? 1 : 0;
+        `ALU_SLTU:   alu_result = (operand1 < operand2) ? 1 : 0;
+        `ALU_EQ:     alu_result = (operand1 == operand2) ? 1 : 0;
+        `ALU_NEQ:    alu_result = (operand1 != operand2) ? 1 : 0;
+        `ALU_LUI:    alu_result = operand2 << 16;
+        default:     alu_result = 0;
+    endcase
+end
+```
+각 계산 방식 또한 ALU.cpp과 마찬가지
+
+<img width="200" alt="image" src="https://github.com/user-attachments/assets/76750379-b790-44a3-9a28-efcd46e7d8d9" />
+실행하기 전 ALU.cpp의 실행결과로 나온 mem 파일들을 vivado 프로젝트의 memory file로 옮겨줬다
+
+### **출력 결과**
+<img width="538" alt="image" src="https://github.com/user-attachments/assets/540456b5-afc8-4087-ba0e-f78d0dd22525" />
+
+<sup>모두 성공</sup>
+
+<img width="514" alt="image" src="https://github.com/user-attachments/assets/80c7b890-fd30-42ae-8aa6-a624605ef5a0" />
+
+<sup>보이는 것과 같이 mem파일이 잘 생성된 것을 확인 할 수 있다</sup>
