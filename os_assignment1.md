@@ -185,7 +185,7 @@ myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가
 
 ### 2. system call 추가
 
-#### 1. my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
+#### 1. ./kernel/my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
 ```c
 //my_syscall.c
 ⋯
@@ -273,7 +273,7 @@ entry("getppid");
 ---
 
 ### 3. user program 작성
-#### 1. ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
+#### 1. ./user/ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
 ```c
 //ppid.c
 #include "kernel/types.h"
