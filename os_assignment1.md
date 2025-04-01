@@ -112,5 +112,4 @@ usys.S에 SYSCALL 매크로 추가
 ---
 
 ### 1. getppid() 구현
-- **파일:** `ex_syscall.c`
-- 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
+- ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
