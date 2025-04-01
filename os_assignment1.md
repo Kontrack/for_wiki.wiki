@@ -141,9 +141,10 @@ myproc(void)
 }
 ```
 myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
+이후 해당 구조체 type에 대해 자세히 알아보기 위해 proc.h 헤더파일을 들여다봤다.
 
 ```c
-//sysproc.c
+//proc.h
 ⋯
 // Per-process state
 struct proc {
