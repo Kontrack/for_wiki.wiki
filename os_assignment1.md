@@ -13,7 +13,7 @@
 - 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
 
 ```c
-int getgpid(void) {
+int getppid(void) {
     // 원하는 작업 수행
 }
 ```
@@ -32,8 +32,8 @@ OBJS = \
 - **파일:** `defs.h`
 
 ```c
-int getgpid(void);
-uint64 sys_getgpid(void);
+int getppid(void);
+uint64 sys_getppid(void);
 ```
 
 ### 4. Wrapper 함수 구현
@@ -42,8 +42,8 @@ uint64 sys_getgpid(void);
 
 ```c
 uint64
-sys_getgpid(void) {
-    return getgpid();
+sys_getppid(void) {
+    return getppid();
 }
 ```
 
@@ -51,17 +51,17 @@ sys_getgpid(void) {
 - **파일:** `syscall.h`
 
 ```c
-#define SYS_getgpid 24  // 적절한 숫자로 지정
+#define SYS_getppid 24  // 적절한 숫자로 지정
 ```
 
 - **파일:** `syscall.c`
 
 ```c
-extern uint64 sys_getgpid(void);
+extern uint64 sys_getppid(void);
 
 static uint64 (*syscalls[])(void) = {
   ...
-  [SYS_getgpid] sys_getgpid,
+  [SYS_getppid] sys_getppid,
 };
 ```
 
@@ -69,14 +69,14 @@ static uint64 (*syscalls[])(void) = {
 - **파일:** `user.h`
 
 ```c
-int getgpid(void);
+int getppid(void);
 ```
 
 ### 7. 시스템 콜 매크로 처리
 - **파일:** `usys.S`
 
 ```assembly
-SYSCALL(getgpid)
+SYSCALL(getppid)
 ```
 
 ---
