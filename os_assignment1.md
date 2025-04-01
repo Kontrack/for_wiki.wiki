@@ -196,7 +196,7 @@ int getppid(void) {
 }
 ```
 
-###2. Makefile에 my_syscall.o 추가
+#### 2. Makefile에 my_syscall.o 추가
 ```c
 //Makefile
 ⋯
@@ -211,7 +211,7 @@ OBJS = \
   $K/my_syscall.o
 ```
 
-###3. defs.h에 getppid()함수 선언
+#### 3. defs.h에 getppid()함수 선언
 ```c
 //defs.h
 ⋯
@@ -224,7 +224,7 @@ void            virtio_disk_intr(void);
 int            getppid(void);
 ```
 
-###4. my_syscall.c에 Wrapper 함수 정의
+#### 4. my_syscall.c에 Wrapper 함수 정의
 ```c
 //my_syscall.c
 ⋯
@@ -233,7 +233,7 @@ int sys_getppid(void){
 }
 ```
 
-###5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
+#### 5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
 ```c
 //syscall.h
 ⋯
@@ -252,7 +252,7 @@ extern uint64 sys_getppid(void);
 [SYS_getppid]   sys_getppid,
 ```
 
-###6. user.h에 사용자 함수 선언
+#### 6. user.h에 사용자 함수 선언
 ```c
 //user.h
 ⋯
@@ -261,7 +261,7 @@ int uptime(void);
 int getppid(void);
 ```
 
-###7. getppid()를 usys.pl에 엔트리
+#### 7. getppid()를 usys.pl에 엔트리
 ```c
 //usys.pl
 ⋯
