@@ -269,3 +269,38 @@ entry("sleep");
 entry("uptime");
 entry("getppid");
 ```
+
+---
+
+### 3. user program 작성
+#### 1. ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
+```c
+//ppid.c
+#include "kernel/types.h"
+#include "user/user.h"
+
+int main() {
+    printf("My student ID is 2022086244\n");
+    printf("My pid is %d\n", getpid());
+    printf("My ppid is %d\n", getppid());
+    exit(0);
+}
+```
+
+#### 2. Makefile 수정
+```c
+//Makefile
+⋯
+UPROGS=\
+	$U/_cat\
+	$U/_echo\
+	$U/_forktest\
+⋯
+	$U/_zombie\
+	$U/_ppid\
+```
+
+---
+
+# 3. Result
+## system call 추가하기
