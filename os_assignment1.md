@@ -328,6 +328,30 @@ riscv64-linux-gnu-gcc -Wall -Werror -O -fno-omit-frame-pointer -ggdb -gdwarf-2 -
 qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 1  -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
 
 xv6 kernel is booting
+
+init: starting sh
+$ ls
+.              1 1 1024
+..             1 1 1024
+README         2 2 2292
+cat            2 3 34320
+echo           2 4 33248
+forktest       2 5 16248
+grep           2 6 37584
+init           2 7 33712
+kill           2 8 33160
+ln             2 9 32984
+ls             2 10 36352
+mkdir          2 11 33224
+rm             2 12 33208
+sh             2 13 54784
+stressfs       2 14 34104
+usertests      2 15 179408
+grind          2 16 49456
+wc             2 17 35280
+zombie         2 18 32584
+ppid           2 19 32704
+console        3 20 0
 ```
 build 자동화를 위해 Makefile에 명시해뒀던 my_syscall.c와 ppid.c 모두 정상적으로 빌드되었다.
 
@@ -348,3 +372,20 @@ My ppid is 2
 $ QEMU: Terminated
 ```
 kernel process의 pid가 2인 것을 고려하면 정상적으로 child process의 pid가 반환되는 것을 볼 수 있다.
+
+---
+
+# 4. Troubleshooting
+## 1. 처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
+```linux
+kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ ppid
+Command 'ppid' not found, did you mean:
+  command 'ppit' from deb libconfig-pit-perl (0.04-3)
+  command 'ppic' from deb pineapple-pictures (0.7.0-1)
+  command 'pppd' from deb ppp (2.4.9-1+1.1ubuntu1)
+  command 'ppmd' from deb python3-ppmd (0.3.3-4build1)
+  command 'ppdi' from deb cups-ppdc (2.4.7-1.2ubuntu7.3)
+  command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
+Try: sudo apt install <deb name>
+```
+빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인하였다.
