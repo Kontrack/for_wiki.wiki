@@ -185,7 +185,7 @@ myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가
 
 ### 2. system call 추가
 
-####1. my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
+###1. my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
 ```c
 //my_syscall.c
 ⋯
@@ -196,7 +196,7 @@ int getppid(void) {
 }
 ```
 
-####2. Makefile에 my_syscall.o 추가
+###2. Makefile에 my_syscall.o 추가
 ```c
 //Makefile
 ⋯
@@ -211,7 +211,7 @@ OBJS = \
   $K/my_syscall.o
 ```
 
-####3. defs.h에 getppid()함수 선언
+###3. defs.h에 getppid()함수 선언
 ```c
 //defs.h
 ⋯
@@ -224,7 +224,7 @@ void            virtio_disk_intr(void);
 int            getppid(void);
 ```
 
-####4. my_syscall.c에 Wrapper 함수 정의
+###4. my_syscall.c에 Wrapper 함수 정의
 ```c
 //my_syscall.c
 ⋯
@@ -233,7 +233,7 @@ int sys_getppid(void){
 }
 ```
 
-####5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
+###5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
 ```c
 //syscall.h
 ⋯
