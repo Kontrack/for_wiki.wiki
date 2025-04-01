@@ -102,3 +102,5 @@ usys.S에 SYSCALL 매크로 추가
 ## user program 만들기
 
 ---
+
+### 1. 구현된 getppid() 사용
