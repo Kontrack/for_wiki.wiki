@@ -51,7 +51,7 @@ sys_getppid(void) {
 - **파일:** `syscall.h`
 
 ```c
-#define SYS_getppid 24  // 적절한 숫자로 지정
+#define SYS_getppid 22  // 적절한 숫자로 지정
 ```
 
 - **파일:** `syscall.c`
@@ -72,11 +72,11 @@ static uint64 (*syscalls[])(void) = {
 int getppid(void);
 ```
 
-### 7. 시스템 콜 매크로 처리
-- **파일:** `usys.S`
+### 7. getppid()를 usys.pl에 엔트리
+- **파일:** `usys.pl`
 
 ```assembly
-SYSCALL(getppid)
+entry("getppid");
 ```
 
 ---
@@ -96,7 +96,7 @@ syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
 ↓
 user.h에 사용자 함수 선언
 ↓
-usys.S에 SYSCALL 매크로 추가
+usys.pl에 entry 추가
 ```
 
 ## user program 만들기
@@ -261,7 +261,7 @@ int uptime(void);
 int getppid(void);
 ```
 
-###7. usys.pl에 엔트리 추가
+###7. getppid()를 usys.pl에 엔트리
 ```c
 //usys.pl
 ⋯
