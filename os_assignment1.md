@@ -123,7 +123,7 @@ sys_getpid(void)
   return myproc()->pid;
 }
 ```
-
+sys_getpid
 ```c
 //proc.c
 ⋯
