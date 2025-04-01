@@ -388,4 +388,4 @@ Command 'ppid' not found, did you mean:
   command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
 Try: sudo apt install <deb name>
 ```
-빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인하였다.
+빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인할 수 있었다.
