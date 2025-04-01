@@ -251,3 +251,21 @@ extern uint64 sys_getppid(void);
 [SYS_close]   sys_close,
 [SYS_getppid]   sys_getppid,
 ```
+
+###6. user.h에 사용자 함수 선언
+```c
+//user.h
+⋯
+int sleep(int);
+int uptime(void);
+int getppid(void);
+```
+
+###7. usys.pl에 엔트리 추가
+```c
+//usys.pl
+⋯
+entry("sleep");
+entry("uptime");
+entry("getppid");
+```
