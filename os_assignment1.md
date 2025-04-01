@@ -376,7 +376,9 @@ kernel process의 pid가 2인 것을 고려하면 정상적으로 child process�
 ---
 
 # 4. Troubleshooting
-## 1. 처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
+## 1. 빌드 오류
+
+처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
 ```linux
 kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ ppid
 Command 'ppid' not found, did you mean:
