@@ -113,3 +113,27 @@ usys.S에 SYSCALL 매크로 추가
 
 ### 1. getppid() 구현
 - ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
+
+```c
+//sysproc.c
+⋯
+uint64
+sys_getpid(void)
+{
+  return myproc()->pid;
+}
+```
+
+```c
+uint64
+sys_getppid(void) {
+    return getppid();
+}
+```
+
+```c
+uint64
+sys_getppid(void) {
+    return getppid();
+}
+```
