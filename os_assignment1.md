@@ -143,7 +143,7 @@ myproc(void)
 myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
 이후 해당 구조체 type에 대해 자세히 알아보기 위해 proc.h 헤더파일을 들여다봤다.
 
-````c
+```c
 //proc.h
 ⋯
 // Per-process state
@@ -155,9 +155,7 @@ struct proc {
   void *chan;                  // If non-zero, sleeping on chan
   int killed;                  // If non-zero, have been killed
   int xstate;                  // Exit status to be returned to parent's wait
-```
   int pid;                     // Process ID
-```
 
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process
@@ -172,5 +170,5 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
 };
-````
+```
 이를 통해 proc의 구조체 안에는 proc * type의 부모 process에 대한 구조체 pointer와 int type의 pid라는 멤버변수가 있는 것을 확인하였고, getppid()를 구현하기 위해 이 둘을 활용하게 되었다.
