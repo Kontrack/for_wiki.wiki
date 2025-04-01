@@ -171,3 +171,4 @@ struct proc {
   char name[16];               // Process name (debugging)
 };
 ```
+이를 통해 proc의 구조체 안에는 proc * type의 부모 process에 대한 구조체 pointer와 int type의 pid라는 멤버변수가 있는 것을 확인하였고, getppid()를 구현하기 위해 이 둘을 활용하게 되었다.
