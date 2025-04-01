@@ -185,7 +185,7 @@ myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가
 
 ### 2. system call 추가
 
-####1. my_syscall.c 생성 및 해당 파일 안에 getppid() 함수 정의
+####1. my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
 ```c
 //my_syscall.c
 ⋯
@@ -207,6 +207,19 @@ OBJS = \
   $K/printf.o \
 ⋯
   $K/plic.o \
-  $K/virtio_disk.o
-  $K / prac_syscall.o
+  $K/virtio_disk.o \
+  $K/my_syscall.o
+```
+
+####3. defs.h에 getppid()함수 선언
+```c
+//defs.h
+⋯
+// virtio_disk.c
+void            virtio_disk_init(void);
+void            virtio_disk_rw(struct buf *, int);
+void            virtio_disk_intr(void);
+
+// my_syscall.c
+int            getgpid(void);
 ```
