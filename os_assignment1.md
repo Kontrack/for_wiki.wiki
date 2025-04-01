@@ -221,5 +221,33 @@ void            virtio_disk_rw(struct buf *, int);
 void            virtio_disk_intr(void);
 
 // my_syscall.c
-int            getgpid(void);
+int            getppid(void);
+```
+
+####4. my_syscall.c에 Wrapper 함수 정의
+```c
+//my_syscall.c
+⋯
+int sys_getppid(void){
+ return getppid();
+}
+```
+
+####5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
+```c
+//syscall.h
+⋯
+#define SYS_link   19
+#define SYS_mkdir  20
+#define SYS_close  21
+#define SYS_getppid  22
+```
+```c
+//syscall.c
+⋯
+extern uint64 sys_close(void);
+extern uint64 sys_getppid(void);
+⋯
+[SYS_close]   sys_close,
+[SYS_getppid]   sys_getppid,
 ```
