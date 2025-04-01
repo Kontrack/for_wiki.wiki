@@ -123,8 +123,9 @@ sys_getpid(void)
   return myproc()->pid;
 }
 ```
-sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체라는 것을 파악할 수 있었다.
+sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체이 pointer이라는 것을 파악할 수 있었다.
 이후 더 자세히 알아보기 위해 myproc()이 있는 proc.c 파일로 들어가 코드를 확인했다.
+
 ```c
 //proc.c
 ⋯
@@ -139,6 +140,7 @@ myproc(void)
   return p;
 }
 ```
+myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
 
 ```c
 //sysproc.c
