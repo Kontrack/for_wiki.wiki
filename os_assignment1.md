@@ -108,4 +108,9 @@ usys.S에 SYSCALL 매크로 추가
 ---
 
 # 2. Implement
-## system call 추가하기
+
+---
+
+### 1. getppid() 구현
+- **파일:** `ex_syscall.c`
+- 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
