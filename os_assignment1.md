@@ -181,5 +181,6 @@ int getppid(void) {
     return pp->pid;
 }
 ```
+myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가져와 ->를 통해 부모 프로세스의 구조체 pointer까지 가져와서 ->를 통해 해당 process의 pid까지 반환하도록 코드를 작성하였다.
 
 ### 2. getppid() 구현
