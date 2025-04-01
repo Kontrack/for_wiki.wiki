@@ -37,7 +37,7 @@ uint64 sys_getppid(void);
 ```
 
 ### 4. Wrapper 함수 구현
-- **파일:** `ex_syscall.c`
+- **파일:** `my_syscall.c`
 - 사용자와 커널을 연결하는 wrapper 정의
 
 ```c
@@ -90,7 +90,7 @@ Makefile에 ex_syscall.o 추가
 ↓
 defs.h에 함수 선언
 ↓
-ex_syscall.c에 Wrapper 함수 정의
+my_syscall.c에 Wrapper 함수 정의
 ↓
 syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
 ↓
