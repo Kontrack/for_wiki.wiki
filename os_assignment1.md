@@ -4,13 +4,9 @@
 - 현재 process의 parent process에 대한 pid를 반환해주는 프로그램을 해당 system call을 호출하여 작성한다.<img width="197" alt="image" src="https://github.com/user-attachments/assets/158f3fd7-eaa4-4d7e-b2c7-ae4cc25e70d8" />
 
 # Design
-# 📌 xv6 시스템 콜(`getgpid`) 추가하기
-
-본 문서는 xv6에서 새로운 시스템 콜을 추가하는 전체 흐름을 설명합니다. 예시는 `getgpid`를 사용합니다.
+# system call 추가하기
 
 ---
-
-## 🖥️ 커널 영역 (Kernel Space)
 
 ### 1️⃣ 함수 정의
 - **파일:** `ex_syscall.c`
