@@ -195,3 +195,18 @@ int getppid(void) {
     return pp->pid;
 }
 ```
+
+####2. Makefile에 my_syscall.o 추가
+```c
+//Makefile
+⋯
+OBJS = \
+  $K/entry.o \
+  $K/start.o \
+  $K/console.o \
+  $K/printf.o \
+⋯
+  $K/plic.o \
+  $K/virtio_disk.o
+  $K / prac_syscall.o
+```
