@@ -8,7 +8,7 @@
 
 ---
 
-### 1️⃣ 함수 정의
+### 1. 함수 정의
 - **파일:** `ex_syscall.c`
 - 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
 
@@ -18,7 +18,7 @@ int getgpid(void) {
 }
 ```
 
-### 2️⃣ Makefile에 파일 추가
+### 2. Makefile에 파일 추가
 - **파일:** `Makefile`
 - 커널 컴파일 대상에 추가한 소스파일 포함
 
@@ -28,7 +28,7 @@ OBJS = \
   ex_syscall.o
 ```
 
-### 3️⃣ defs.h에 함수 선언 추가
+### 3. defs.h에 함수 선언 추가
 - **파일:** `defs.h`
 
 ```c
@@ -36,7 +36,7 @@ int getgpid(void);
 uint64 sys_getgpid(void);
 ```
 
-### 4️⃣ Wrapper 함수 구현
+### 4. Wrapper 함수 구현
 - **파일:** `ex_syscall.c`
 - 사용자와 커널을 연결하는 wrapper 정의
 
@@ -47,7 +47,7 @@ sys_getgpid(void) {
 }
 ```
 
-### 5️⃣ Wrapper를 시스템 콜로 등록
+### 5. Wrapper를 시스템 콜로 등록
 - **파일:** `syscall.h`
 
 ```c
@@ -65,18 +65,14 @@ static uint64 (*syscalls[])(void) = {
 };
 ```
 
----
-
-## 🧑‍💻 유저 영역 (User Space)
-
-### 1️⃣ 사용자 함수 선언 추가
+### 6. 사용자 함수 선언 추가
 - **파일:** `user.h`
 
 ```c
 int getgpid(void);
 ```
 
-### 2️⃣ 시스템 콜 매크로 처리
+### 7. 시스템 콜 매크로 처리
 - **파일:** `usys.S`
 
 ```assembly
@@ -85,7 +81,7 @@ SYSCALL(getgpid)
 
 ---
 
-## 🗺️ 전체 흐름 요약
+## 전체 흐름 요약
 
 ```
 ex_syscall.c에 실제 함수 정의
@@ -102,7 +98,4 @@ user.h에 사용자 함수 선언
 ↓
 usys.S에 SYSCALL 매크로 추가
 ```
-
-이 과정을 따르면 새로운 시스템 콜을 xv6에 성공적으로 추가할 수 있습니다.
-
 
