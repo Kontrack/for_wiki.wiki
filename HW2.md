@@ -165,7 +165,7 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
   - TOP 모듈에서 ALU 모듈을 인스턴스화
   - operand1과 operand2으로 rf_rd_data1, rf_rd_data2를 넣어줌
 - Write
-  - 연산 결과인 alu_result를 wr_data에 assign하여 레지스터 파일에 쓸 값으로 연결
+  - 연산 결과인 alu_result를 wr_data에 assign하여 레지스터 파일에 쓸 값으로 넘김
   - rd_data1, rd_data2 레지스터 파일에서 읽어온 값을 그대로 넘김
 
 ---
