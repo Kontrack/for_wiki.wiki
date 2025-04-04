@@ -1,0 +1,400 @@
+# Outline
+**목표** 
+- Implement the register file → asynchronous read and synchronous write
+- Combine the RF implementation with the ALU implementation in HW1
+
+<img width="603" alt="image" src="https://github.com/user-attachments/assets/e36a3bfc-ac1d-423c-8359-327da32b198d" />
+
+
+# 1. Design
+## system call 추가하기
+
+---
+
+### 1. 함수 정의
+- **파일:** `ex_syscall.c`
+- system call이 호출할 실제 작업을 수행하는 함수 정의
+
+```c
+int getppid(void) {
+    // 원하는 작업 수행
+}
+```
+
+### 2. Makefile에 파일 추가
+- **파일:** `Makefile`
+- 커널 컴파일 대상에 추가한 소스파일 포함
+
+```makefile
+OBJS = \
+  ... \
+  ex_syscall.o
+```
+
+### 3. defs.h에 함수 선언 추가
+- **파일:** `defs.h`
+
+```c
+int getppid(void);
+uint64 sys_getppid(void);
+```
+
+### 4. Wrapper 함수 구현
+- **파일:** `my_syscall.c`
+- 사용자와 커널을 연결하는 wrapper 정의
+
+```c
+uint64
+sys_getppid(void) {
+    return getppid();
+}
+```
+
+### 5. Wrapper를 시스템 콜로 등록
+- **파일:** `syscall.h`
+
+```c
+#define SYS_getppid 22  // 적절한 숫자로 지정
+```
+
+- **파일:** `syscall.c`
+
+```c
+extern uint64 sys_getppid(void);
+
+static uint64 (*syscalls[])(void) = {
+  ...
+  [SYS_getppid] sys_getppid,
+};
+```
+
+### 6. 사용자 함수 선언 추가
+- **파일:** `user.h`
+
+```c
+int getppid(void);
+```
+
+### 7. getppid()를 usys.pl에 엔트리
+- **파일:** `usys.pl`
+
+```assembly
+entry("getppid");
+```
+
+---
+
+## 전체 흐름 요약
+
+```
+ex_syscall.c에 실제 함수 정의
+↓
+Makefile에 ex_syscall.o 추가
+↓
+defs.h에 함수 선언
+↓
+my_syscall.c에 Wrapper 함수 정의
+↓
+syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
+↓
+user.h에 사용자 함수 선언
+↓
+usys.pl에 entry 추가
+```
+
+## user program 만들기
+
+---
+
+### 1. 구현된 getppid() 사용
+- **파일:** `ppid.c`
+- 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
+
+```c
+//ppid.c
+#include "kernel/types.h"
+#include "kernel/stat.h"
+#include "user/user.h"
+
+int main() {
+    printf("My student ID is 2022086244\n");
+    printf("My pid is %d\n", getpid());
+    printf("My ppid is %d\n", getppid());
+    exit(0);
+}
+```
+
+---
+
+
+
+# 2. Implement
+
+---
+
+### 1. getppid() 구현
+- ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
+
+```c
+//sysproc.c
+⋯
+uint64
+sys_getpid(void)
+{
+  return myproc()->pid;
+}
+```
+sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체의 pointer이라는 것을 파악할 수 있었다.
+이후 더 자세히 알아보기 위해 myproc()이 있는 proc.c 파일로 들어가 코드를 확인했다.
+
+```c
+//proc.c
+⋯
+// Return the current struct proc *, or zero if none.
+struct proc*
+myproc(void)
+{
+  push_off();
+  struct cpu *c = mycpu();
+  struct proc *p = c->proc;
+  pop_off();
+  return p;
+}
+```
+myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
+이후 해당 구조체 type에 대해 자세히 알아보기 위해 proc.h 헤더파일을 들여다봤다.
+
+```c
+//proc.h
+⋯
+// Per-process state
+struct proc {
+  struct spinlock lock;
+
+  // p->lock must be held when using these:
+  enum procstate state;        // Process state
+  void *chan;                  // If non-zero, sleeping on chan
+  int killed;                  // If non-zero, have been killed
+  int xstate;                  // Exit status to be returned to parent's wait
+  int pid;                     // Process ID
+
+  // wait_lock must be held when using this:
+  struct proc *parent;         // Parent process
+
+  // these are private to the process, so p->lock need not be held.
+  uint64 kstack;               // Virtual address of kernel stack
+  uint64 sz;                   // Size of process memory (bytes)
+  pagetable_t pagetable;       // User page table
+  struct trapframe *trapframe; // data page for trampoline.S
+  struct context context;      // swtch() here to run process
+  struct file *ofile[NOFILE];  // Open files
+  struct inode *cwd;           // Current directory
+  char name[16];               // Process name (debugging)
+};
+```
+이를 통해 proc의 구조체 안에는 proc * type의 부모 process에 대한 구조체 pointer와 int type의 pid라는 멤버변수가 있는 것을 확인하였고, getppid()를 구현하기 위해 이 둘을 활용하게 되었다.
+
+이를 바탕으로 구현한 getppid()함수는 다음과 같다.
+```c
+int getppid(void) {
+    struct proc* p = myproc();
+    struct proc* pp = p->parent;
+    return pp->pid;
+}
+```
+myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가져와 ->를 통해 부모 프로세스의 구조체 pointer까지 가져와서 ->를 통해 해당 process의 pid까지 반환하도록 코드를 작성하였다.
+
+### 2. system call 추가
+
+#### 1. ./kernel/my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
+```c
+//my_syscall.c
+⋯
+int getppid(void) {
+    struct proc* p = myproc();
+    struct proc* pp = p->parent;
+    return pp->pid;
+}
+```
+
+#### 2. Makefile에 my_syscall.o 추가
+```c
+//Makefile
+⋯
+OBJS = \
+  $K/entry.o \
+  $K/start.o \
+  $K/console.o \
+  $K/printf.o \
+⋯
+  $K/plic.o \
+  $K/virtio_disk.o \
+  $K/my_syscall.o
+```
+
+#### 3. defs.h에 getppid()함수 선언
+```c
+//defs.h
+⋯
+// virtio_disk.c
+void            virtio_disk_init(void);
+void            virtio_disk_rw(struct buf *, int);
+void            virtio_disk_intr(void);
+
+// my_syscall.c
+int            getppid(void);
+```
+
+#### 4. my_syscall.c에 Wrapper 함수 정의
+```c
+//my_syscall.c
+⋯
+int sys_getppid(void){
+ return getppid();
+}
+```
+
+#### 5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
+```c
+//syscall.h
+⋯
+#define SYS_link   19
+#define SYS_mkdir  20
+#define SYS_close  21
+#define SYS_getppid  22
+```
+```c
+//syscall.c
+⋯
+extern uint64 sys_close(void);
+extern uint64 sys_getppid(void);
+⋯
+[SYS_close]   sys_close,
+[SYS_getppid]   sys_getppid,
+```
+
+#### 6. user.h에 사용자 함수 선언
+```c
+//user.h
+⋯
+int sleep(int);
+int uptime(void);
+int getppid(void);
+```
+
+#### 7. getppid()를 usys.pl에 엔트리
+```c
+//usys.pl
+⋯
+entry("sleep");
+entry("uptime");
+entry("getppid");
+```
+
+---
+
+### 3. user program 작성
+#### 1. ./user/ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
+```c
+//ppid.c
+#include "kernel/types.h"
+#include "user/user.h"
+
+int main() {
+    printf("My student ID is 2022086244\n");
+    printf("My pid is %d\n", getpid());
+    printf("My ppid is %d\n", getppid());
+    exit(0);
+}
+```
+
+#### 2. Makefile 수정
+```c
+//Makefile
+⋯
+UPROGS=\
+	$U/_cat\
+	$U/_echo\
+	$U/_forktest\
+⋯
+	$U/_zombie\
+	$U/_ppid\
+```
+
+---
+
+
+
+# 3. Result
+## 1. make
+```linux
+kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ make qemu
+riscv64-linux-gnu-gcc    -c -o kernel/entry.o kernel/entry.S
+riscv64-linux-gnu-gcc -Wall -Werror -O -fno-omit-frame-pointer -ggdb -gdwarf-2 -MD -mcmodel=medany -fno-common -nostdlib -fno-builtin-strncpy -fno-builtin-strncmp -fno-builtin-strlen -fno-builtin-memset -fno-builtin-memmove -fno-builtin-memcmp -fno-builtin-log -fno-builtin-bzero -fno-builtin-strchr -fno-builtin-exit -fno-builtin-malloc -fno-builtin-putc -fno-builtin-free -fno-builtin-memcpy -Wno-main -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf -I. -fno-stack-protector -fno-pie -no-pie   -c -o kernel/start.o kernel/start.c
+⋯
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 1  -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+init: starting sh
+$ ls
+.              1 1 1024
+..             1 1 1024
+README         2 2 2292
+cat            2 3 34320
+echo           2 4 33248
+forktest       2 5 16248
+grep           2 6 37584
+init           2 7 33712
+kill           2 8 33160
+ln             2 9 32984
+ls             2 10 36352
+mkdir          2 11 33224
+rm             2 12 33208
+sh             2 13 54784
+stressfs       2 14 34104
+usertests      2 15 179408
+grind          2 16 49456
+wc             2 17 35280
+zombie         2 18 32584
+ppid           2 19 32704
+console        3 20 0
+```
+build 자동화를 위해 Makefile에 명시해뒀던 my_syscall.c와 ppid.c 모두 정상적으로 빌드되었다.
+
+## 2. ppid 실행 결과
+```linux
+$ ppid
+My student ID is 2022086244
+My pid is 3
+My ppid is 2
+$ ppid
+My student ID is 2022086244
+My pid is 4
+My ppid is 2
+$ ppid
+My student ID is 2022086244
+My pid is 5
+My ppid is 2
+$ QEMU: Terminated
+```
+kernel process의 pid가 2인 것을 고려하면 정상적으로 child process의 pid가 반환되는 것을 볼 수 있다.
+
+---
+
+# 4. Troubleshooting
+## 1. 빌드 오류
+
+처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
+```linux
+kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ ppid
+Command 'ppid' not found, did you mean:
+  command 'ppit' from deb libconfig-pit-perl (0.04-3)
+  command 'ppic' from deb pineapple-pictures (0.7.0-1)
+  command 'pppd' from deb ppp (2.4.9-1+1.1ubuntu1)
+  command 'ppmd' from deb python3-ppmd (0.3.3-4build1)
+  command 'ppdi' from deb cups-ppdc (2.4.7-1.2ubuntu7.3)
+  command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
+Try: sudo apt install <deb name>
+```
+빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인할 수 있었다.
