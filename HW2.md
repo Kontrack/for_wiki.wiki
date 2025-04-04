@@ -6,132 +6,12 @@
 <img width="603" alt="image" src="https://github.com/user-attachments/assets/e36a3bfc-ac1d-423c-8359-327da32b198d" />
 
 
-# 1. Design
-## system call 추가하기
+# 1. Implement
 
 ---
 
-### 1. 함수 정의
-- **파일:** `ex_syscall.c`
-- system call이 호출할 실제 작업을 수행하는 함수 정의
-
-```c
-int getppid(void) {
-    // 원하는 작업 수행
-}
-```
-
-### 2. Makefile에 파일 추가
-- **파일:** `Makefile`
-- 커널 컴파일 대상에 추가한 소스파일 포함
-
-```makefile
-OBJS = \
-  ... \
-  ex_syscall.o
-```
-
-### 3. defs.h에 함수 선언 추가
-- **파일:** `defs.h`
-
-```c
-int getppid(void);
-uint64 sys_getppid(void);
-```
-
-### 4. Wrapper 함수 구현
-- **파일:** `my_syscall.c`
-- 사용자와 커널을 연결하는 wrapper 정의
-
-```c
-uint64
-sys_getppid(void) {
-    return getppid();
-}
-```
-
-### 5. Wrapper를 시스템 콜로 등록
-- **파일:** `syscall.h`
-
-```c
-#define SYS_getppid 22  // 적절한 숫자로 지정
-```
-
-- **파일:** `syscall.c`
-
-```c
-extern uint64 sys_getppid(void);
-
-static uint64 (*syscalls[])(void) = {
-  ...
-  [SYS_getppid] sys_getppid,
-};
-```
-
-### 6. 사용자 함수 선언 추가
-- **파일:** `user.h`
-
-```c
-int getppid(void);
-```
-
-### 7. getppid()를 usys.pl에 엔트리
-- **파일:** `usys.pl`
-
-```assembly
-entry("getppid");
-```
-
----
-
-## 전체 흐름 요약
-
-```
-ex_syscall.c에 실제 함수 정의
-↓
-Makefile에 ex_syscall.o 추가
-↓
-defs.h에 함수 선언
-↓
-my_syscall.c에 Wrapper 함수 정의
-↓
-syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
-↓
-user.h에 사용자 함수 선언
-↓
-usys.pl에 entry 추가
-```
-
-## user program 만들기
-
----
-
-### 1. 구현된 getppid() 사용
-- **파일:** `ppid.c`
-- 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
-
-```c
-//ppid.c
-#include "kernel/types.h"
-#include "kernel/stat.h"
-#include "user/user.h"
-
-int main() {
-    printf("My student ID is 2022086244\n");
-    printf("My pid is %d\n", getpid());
-    printf("My ppid is %d\n", getppid());
-    exit(0);
-}
-```
-
----
-
-
-
-# 2. Implement
-
----
-
+*본 프로젝트에서 ALU 관련 모듈은 HW1에서 구현한 모듈을 그대로 사용하였기 때문에 추가적으로 설명하지 않겠습니다.
+## 1. cpp로 구현
 ### 1. getppid() 구현
 - ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
 
@@ -397,4 +277,4 @@ Command 'ppid' not found, did you mean:
   command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
 Try: sudo apt install <deb name>
 ```
-빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인할 수 있었다.
+빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령되는 것을 확인할 수 있었다.
