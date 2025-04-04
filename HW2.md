@@ -11,11 +11,11 @@
 ---
 
 ## 1. Asynchronous Read
-- 읽기 작업은 비동기적으로 이루어지도록 설계 → rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됨
-- 레지스터 파일에서 읽기는 clk 신호에 영향을 받지 않음 → 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력되도록 설계
+- 읽기 작업은 비동기적으로 이루어지도록 설계하였음 → rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됨
+- 레지스터 파일에서 읽기는 clk 신호에 영향을 받지 않음 → 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력되도록 설계하였음
 
 ## 2. Synchronous Write
-- 쓰기 작업은 동기식으로 이루어자도록 설계 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
+- 쓰기 작업은 동기식으로 이루어자도록 설계하였음 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
 - 쓰기는 clk 신호에 의해 동기화되며, RegWrite 신호가 활성화되었을 때에만 수행됨
 
 ---
@@ -52,7 +52,14 @@ void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
 	}
 }
 ```
-- 
+- RF::read
+ - rd_addr1과 rd_addr2는 읽고자 하는 레지스터의 주소입니다.
+
+rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정합니다.
+
+rd_addr1이 0이 아니면 register_files[rd_addr1]의 값을 *rd_data1에 저장합니다.
+
+동일한 방식으로 rd_addr2에 대해서도 레지스터 파일에서 데이터를 읽어 *rd_data2에 저장합니다.
 ### • TOP.cpp
 ```cpp
 //TOP.cpp
