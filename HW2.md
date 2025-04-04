@@ -205,5 +205,5 @@ $finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/im
   - tick 함수에 대한 반복적인 호출이 clock cycle을 시뮬레이션하는 역할을 하며, 이를 positive edge라고 간주하면 된다는 것을 깨달았다.
 
 ## 2. RegWrite
-- TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 이에 TOP.cpp과 RF.cpp 모두에서 RegWrite라는 변수가 필요한지 궁금해졌다.
-  - 하나는 control signal을 전달하고, 다른 하나는 해당 control signal에 따라 실제로 레지스터에 데이터를 쓰는 역할을 하기 때문에 두 곳 모두에서 필요하다는 것을 깨달았다.
+- TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 때문에 이것이 redundunt하다고 생각하였다.
+  - 처음부터 skeleton code의 argument로 tick과 write에 RegWrite가 들어가 있었기 때문에 원형 보존을 위해 굳이 수정하진 않았다.
