@@ -205,16 +205,5 @@ $finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/im
   - tick 함수에 대한 반복적인 호출이 clock cycle을 시뮬레이션하는 역할을 하며, 이를 positive edge라고 간주하면 된다는 것을 깨달았다.
 
 ## 2. RegWrite
-TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 이에 TOP.cpp과 RF.cpp 모두에서 RegWrite라는 변수가 필요한지 궁금해졌다.
-```linux
-kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ ppid
-Command 'ppid' not found, did you mean:
-  command 'ppit' from deb libconfig-pit-perl (0.04-3)
-  command 'ppic' from deb pineapple-pictures (0.7.0-1)
-  command 'pppd' from deb ppp (2.4.9-1+1.1ubuntu1)
-  command 'ppmd' from deb python3-ppmd (0.3.3-4build1)
-  command 'ppdi' from deb cups-ppdc (2.4.7-1.2ubuntu7.3)
-  command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
-Try: sudo apt install <deb name>
-```
-빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령되는 것을 확인할 수 있었다.
+- TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 이에 TOP.cpp과 RF.cpp 모두에서 RegWrite라는 변수가 필요한지 궁금해졌다.
+  - 하나는 control signal을 전달하고, 다른 하나는 해당 control signal에 따라 실제로 레지스터에 데이터를 쓰는 역할을 하기 때문에 두 곳 모두에서 필요하다는 것을 깨달았다.
