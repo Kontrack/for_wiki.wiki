@@ -6,6 +6,22 @@
 <img width="603" alt="image" src="https://github.com/user-attachments/assets/e36a3bfc-ac1d-423c-8359-327da32b198d" />
 
 
+# 1. Design
+
+---
+
+## 1. Asynchronous Read
+- 읽기 작업은 비동기적으로 이루어집니다. 즉, rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됩니다.
+- 레지스터 파일에서 읽기는 클럭 신호에 영향을 받지 않습니다. 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력됩니다.
+- 예를 들어, rd_addr1이나 rd_addr2가 변경되면, 그에 대응하는 레지스터의 값이 즉시 rd_data1과 rd_data2로 출력됩니다.
+
+## 2. Synchronous Write
+- 쓰기 작업은 동기식으로 이루어집니다. 이는 클럭의 상승 에지에서 write_data가 레지스터 파일에 쓰여진다는 뜻입니다.
+- 쓰기는 clk 신호에 의해 동기화되며, RegWrite 신호가 활성화되었을 때에만 수행됩니다. 쓰기 작업은 클럭의 상승 에지에 맞춰 이루어집니다.
+- 예를 들어, 클럭의 상승 에지에서 write_data는 wr_addr에 지정된 레지스터에 기록됩니다.
+
+---
+
 # 1. Implement
 
 ---
@@ -38,7 +54,7 @@ void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
 	}
 }
 ```
--
+- 
 ### • TOP.cpp
 ```cpp
 //TOP.cpp
