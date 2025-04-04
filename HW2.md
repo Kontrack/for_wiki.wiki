@@ -12,104 +12,65 @@
 
 *본 프로젝트에서 ALU 관련 모듈은 HW1에서 구현한 모듈을 그대로 사용하였기 때문에 추가적으로 설명하지 않겠습니다.
 ## 1. cpp로 구현
-### 1. getppid() 구현
-- ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
-
-```c
-//sysproc.c
+### 1. RF.cpp
+```cpp
+//RF.cpp
 ⋯
-uint64
-sys_getpid(void)
-{
-  return myproc()->pid;
+void RF::read(uint32_t rd_addr1, uint32_t rd_addr2, uint32_t* rd_data1, uint32_t* rd_data2) {
+	// rd_addr1, rd_addr2에 해당하는 레지스터 데이터를 읽어옵니다.
+	// 레지스터 주소가 0일 경우 $zero 레지스터는 항상 0입니다.
+	if (rd_addr1 != 0) {
+		*rd_data1 = register_files[rd_addr1];
+	}
+	else {
+		*rd_data1 = 0;
+	}
+
+	if (rd_addr2 != 0) {
+		*rd_data2 = register_files[rd_addr2];
+	}
+	else {
+		*rd_data2 = 0;
+	}
 }
-```
-sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체의 pointer이라는 것을 파악할 수 있었다.
-이후 더 자세히 알아보기 위해 myproc()이 있는 proc.c 파일로 들어가 코드를 확인했다.
 
-```c
-//proc.c
-⋯
-// Return the current struct proc *, or zero if none.
-struct proc*
-myproc(void)
-{
-  push_off();
-  struct cpu *c = mycpu();
-  struct proc *p = c->proc;
-  pop_off();
-  return p;
-}
-```
-myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
-이후 해당 구조체 type에 대해 자세히 알아보기 위해 proc.h 헤더파일을 들여다봤다.
-
-```c
-//proc.h
-⋯
-// Per-process state
-struct proc {
-  struct spinlock lock;
-
-  // p->lock must be held when using these:
-  enum procstate state;        // Process state
-  void *chan;                  // If non-zero, sleeping on chan
-  int killed;                  // If non-zero, have been killed
-  int xstate;                  // Exit status to be returned to parent's wait
-  int pid;                     // Process ID
-
-  // wait_lock must be held when using this:
-  struct proc *parent;         // Parent process
-
-  // these are private to the process, so p->lock need not be held.
-  uint64 kstack;               // Virtual address of kernel stack
-  uint64 sz;                   // Size of process memory (bytes)
-  pagetable_t pagetable;       // User page table
-  struct trapframe *trapframe; // data page for trampoline.S
-  struct context context;      // swtch() here to run process
-  struct file *ofile[NOFILE];  // Open files
-  struct inode *cwd;           // Current directory
-  char name[16];               // Process name (debugging)
-};
-```
-이를 통해 proc의 구조체 안에는 proc * type의 부모 process에 대한 구조체 pointer와 int type의 pid라는 멤버변수가 있는 것을 확인하였고, getppid()를 구현하기 위해 이 둘을 활용하게 되었다.
-
-이를 바탕으로 구현한 getppid()함수는 다음과 같다.
-```c
-int getppid(void) {
-    struct proc* p = myproc();
-    struct proc* pp = p->parent;
-    return pp->pid;
-}
-```
-myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가져와 ->를 통해 부모 프로세스의 구조체 pointer까지 가져와서 ->를 통해 해당 process의 pid까지 반환하도록 코드를 작성하였다.
-
-### 2. system call 추가
-
-#### 1. ./kernel/my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
-```c
-//my_syscall.c
-⋯
-int getppid(void) {
-    struct proc* p = myproc();
-    struct proc* pp = p->parent;
-    return pp->pid;
+void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
+	// RegWrite가 1일 경우에만 레지스터 파일에 데이터를 씁니다.
+	// 또한, wr_addr가 0이면 쓰지 않습니다 (0번 레지스터는 항상 0이므로).
+	if (RegWrite == 1 && wr_addr != 0) {
+		register_files[wr_addr] = wr_data;
+	}
 }
 ```
 
-#### 2. Makefile에 my_syscall.o 추가
-```c
-//Makefile
+### 2. TOP.cpp
+```cpp
+//TOP.cpp
 ⋯
-OBJS = \
-  $K/entry.o \
-  $K/start.o \
-  $K/console.o \
-  $K/printf.o \
-⋯
-  $K/plic.o \
-  $K/virtio_disk.o \
-  $K/my_syscall.o
+TOP::TOP() {
+	rf.init(true);
+	std::ofstream fout_reg;
+	fout_reg.open("initial_reg.mem");
+	for (int i = 0; i < REGSIZE; i++)
+		fout_reg << setw(8) << setfill('0') << hex << rf.register_files[i] << endl;
+}
+
+void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
+    uint32_t wr_addr, uint32_t shamt, uint32_t aluop,
+    uint32_t RegWrite, uint32_t* rd_data1, uint32_t* rd_data2,
+    uint32_t* wr_data) {
+
+    // Step 1: 레지스터 파일에서 데이터를 읽기
+    rf.read(rd_addr1, rd_addr2, rd_data1, rd_data2);
+
+    // Step 2: ALU 연산 수행
+    alu.compute(*rd_data1, *rd_data2, shamt, aluop, wr_data);
+
+    // Step 3: 레지스터에 쓰기 (RegWrite가 활성화되면)
+    if (RegWrite == 1) {
+        rf.write(wr_addr, *wr_data, RegWrite);
+    }
+}
 ```
 
 #### 3. defs.h에 getppid()함수 선언
