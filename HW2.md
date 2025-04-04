@@ -17,8 +17,6 @@
 //RF.cpp
 ⋯
 void RF::read(uint32_t rd_addr1, uint32_t rd_addr2, uint32_t* rd_data1, uint32_t* rd_data2) {
-	// rd_addr1, rd_addr2에 해당하는 레지스터 데이터를 읽어옵니다.
-	// 레지스터 주소가 0일 경우 $zero 레지스터는 항상 0입니다.
 	if (rd_addr1 != 0) {
 		*rd_data1 = register_files[rd_addr1];
 	}
@@ -35,8 +33,6 @@ void RF::read(uint32_t rd_addr1, uint32_t rd_addr2, uint32_t* rd_data1, uint32_t
 }
 
 void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
-	// RegWrite가 1일 경우에만 레지스터 파일에 데이터를 씁니다.
-	// 또한, wr_addr가 0이면 쓰지 않습니다 (0번 레지스터는 항상 0이므로).
 	if (RegWrite == 1 && wr_addr != 0) {
 		register_files[wr_addr] = wr_data;
 	}
@@ -47,26 +43,15 @@ void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
 ```cpp
 //TOP.cpp
 ⋯
-TOP::TOP() {
-	rf.init(true);
-	std::ofstream fout_reg;
-	fout_reg.open("initial_reg.mem");
-	for (int i = 0; i < REGSIZE; i++)
-		fout_reg << setw(8) << setfill('0') << hex << rf.register_files[i] << endl;
-}
-
 void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
     uint32_t wr_addr, uint32_t shamt, uint32_t aluop,
     uint32_t RegWrite, uint32_t* rd_data1, uint32_t* rd_data2,
     uint32_t* wr_data) {
 
-    // Step 1: 레지스터 파일에서 데이터를 읽기
     rf.read(rd_addr1, rd_addr2, rd_data1, rd_data2);
 
-    // Step 2: ALU 연산 수행
     alu.compute(*rd_data1, *rd_data2, shamt, aluop, wr_data);
 
-    // Step 3: 레지스터에 쓰기 (RegWrite가 활성화되면)
     if (RegWrite == 1) {
         rf.write(wr_addr, *wr_data, RegWrite);
     }
