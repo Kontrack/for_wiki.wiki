@@ -184,25 +184,18 @@ kontrack@DESKTOP-BJ4BPMI:~/HW2$ ./top
 <img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
 
 
-make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다.
+make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다. 이를 추후 verilog 테스트를 위해 vivado 프로젝트의 memory file에 넣어주었다.
 
-## 2. ppid 실행 결과
-```linux
-$ ppid
-My student ID is 2022086244
-My pid is 3
-My ppid is 2
-$ ppid
-My student ID is 2022086244
-My pid is 4
-My ppid is 2
-$ ppid
-My student ID is 2022086244
-My pid is 5
-My ppid is 2
-$ QEMU: Terminated
+## 2. verilog 실행 결과
+```verilog
+⋯
+PASSED
+PASSED
+PASSED
+PASSED = 10000, FAILED = 0
+$finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/imports/verilog/TOP_tb.v" Line 124
 ```
-kernel process의 pid가 2인 것을 고려하면 정상적으로 child process의 pid가 반환되는 것을 볼 수 있다.
+모든 testline에 대해 성공을 반환하였다.
 
 ---
 
