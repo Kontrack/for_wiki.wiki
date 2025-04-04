@@ -201,8 +201,8 @@ $finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/im
 
 # 4. Troubleshooting
 ## 1. positive edge
-cpp의 skeleton code 상으로는 positive edge가 따로 구현된 부분이 보이지 않아 이를 구현해야 하는 것인지 고민하였다.
-  tick 함수에 대한 반복적인 호출이 clock cycle을 시뮬레이션하는 역할을 하며, 이를 positive edge라고 간주하면 된다는 것을 깨달았다.
+- cpp의 skeleton code 상으로는 positive edge가 따로 구현된 부분이 보이지 않아 이를 구현해야 하는 것인지 고민하였다.
+  - tick 함수에 대한 반복적인 호출이 clock cycle을 시뮬레이션하는 역할을 하며, 이를 positive edge라고 간주하면 된다는 것을 깨달았다.
 
 ## 2. RegWrite
 TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 이에 TOP.cpp과 RF.cpp 모두에서 RegWrite라는 변수가 필요한지 궁금해졌다.
