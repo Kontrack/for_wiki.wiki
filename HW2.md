@@ -79,6 +79,13 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
     }
 }
 ```
+- 레지스터 읽기
+  - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
+- ALU 연산
+  - ALU 클래스의 compute 메서드를 사용하여 두 레지스터의 데이터를 처리하고 연산 결과를 wr_data에 저장
+  - ALU class의 compute 함수에 rd_data1, rd_data2, shamt, aluop 값을 전달하고, 결과는 wr_data에 담김
+- 레지스터에 쓰기
+  - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
 
 #### 3. defs.h에 getppid()함수 선언
 ```c
@@ -231,7 +238,7 @@ kernel process의 pid가 2인 것을 고려하면 정상적으로 child process�
 ---
 
 # 4. Troubleshooting
-## 1. 빌드 오류
+## 1. cpp에서 clk을 어떻게 구현해야 하는 것인지를 고민함, regwrite 둘 다 필요 여부
 
 처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
 ```linux
