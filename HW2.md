@@ -53,7 +53,7 @@ void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
 }
 ```
 - RF::read
- - rd_addr1과 rd_addr2는 읽고자 하는 레지스터의 주소입니다.
+  - rd_addr1과 rd_addr2는 읽고자 하는 레지스터의 주소입니다.
 
 rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정합니다.
 
