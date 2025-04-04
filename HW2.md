@@ -113,14 +113,13 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
 		// FILL what happens synchronously
 	end
 ```
-- RF::read
-  - rd_addr1과 rd_addr2: 읽고자 하는 레지스터의 주소
-  - rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정
-  - rd_addr1이 0이 아니면 register_files[rd_addr1]의 값을 *rd_data1에 저장, rd_addr2에 대해서도 동일
-- RF::write
-  - RegWrite가 1일 경우에만 데이터를 레지스터 파일에 write
-  - wr_addr가 $zero인 경우에는 $zero 레지스터는 변경할 수 없으므로 아무 작업도 하지 않도록 설계함
-  - wr_addr가 $zero가 아니면, register_files[wr_addr]에 wr_data 값을 저장
+- asynchronous read(always @(*) begin)
+  - rd_addr1과 rd_addr2에 해당하는 주소를 통해 레지스터 파일에서 데이터를 read
+  - **$zero**는 항상 0이므로, rd_addr1 또는 rd_addr2가 0일 경우 해당 값은 0으로 설정됨
+- synchronous write(always @(posedge clk) begin)
+  - **clk**의 positive edge에서 동작
+  - **rst**이 활성화되면 레지스터 파일을 초기화하고, **RegWrite**가 1일 경우에만 데이터를 지정된 레지스터 주소에 write
+  - else if 조건문의 **wr_addr != 0**은 $zero에 값을 쓰지 않기 위해 추가하였음
 
 ### • TOP.v
 ```verilog
