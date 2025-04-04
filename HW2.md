@@ -171,41 +171,20 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
 ---
 
 # 3. Result
-## 1. make
+## 1. cpp 실행 결과
 ```linux
-kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ make qemu
-riscv64-linux-gnu-gcc    -c -o kernel/entry.o kernel/entry.S
-riscv64-linux-gnu-gcc -Wall -Werror -O -fno-omit-frame-pointer -ggdb -gdwarf-2 -MD -mcmodel=medany -fno-common -nostdlib -fno-builtin-strncpy -fno-builtin-strncmp -fno-builtin-strlen -fno-builtin-memset -fno-builtin-memmove -fno-builtin-memcmp -fno-builtin-log -fno-builtin-bzero -fno-builtin-strchr -fno-builtin-exit -fno-builtin-malloc -fno-builtin-putc -fno-builtin-free -fno-builtin-memcpy -Wno-main -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf -I. -fno-stack-protector -fno-pie -no-pie   -c -o kernel/start.o kernel/start.c
-⋯
-qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 1  -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
-
-xv6 kernel is booting
-
-init: starting sh
-$ ls
-.              1 1 1024
-..             1 1 1024
-README         2 2 2292
-cat            2 3 34320
-echo           2 4 33248
-forktest       2 5 16248
-grep           2 6 37584
-init           2 7 33712
-kill           2 8 33160
-ln             2 9 32984
-ls             2 10 36352
-mkdir          2 11 33224
-rm             2 12 33208
-sh             2 13 54784
-stressfs       2 14 34104
-usertests      2 15 179408
-grind          2 16 49456
-wc             2 17 35280
-zombie         2 18 32584
-ppid           2 19 32704
-console        3 20 0
+kontrack@DESKTOP-BJ4BPMI:~/HW2$ make
+g++ -Wall -Wextra -O2 -c main.cpp -o main.o
+g++ -Wall -Wextra -O2 -c ALU.cpp -o ALU.o
+g++ -Wall -Wextra -O2 -c RF.cpp -o RF.o
+g++ -Wall -Wextra -O2 -c TOP.cpp -o TOP.o
+g++ -Wall -Wextra -O2 -o top main.o ALU.o RF.o TOP.o
+kontrack@DESKTOP-BJ4BPMI:~/HW2$ ./top
 ```
-build 자동화를 위해 Makefile에 명시해뒀던 my_syscall.c와 ppid.c 모두 정상적으로 빌드되었다.
+<img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
+
+
+make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다.
 
 ## 2. ppid 실행 결과
 ```linux
