@@ -12,7 +12,7 @@
 
 *본 프로젝트에서 ALU 관련 모듈은 HW1에서 구현한 모듈을 그대로 사용하였기 때문에 추가적으로 설명하지 않겠습니다.
 ## 1. cpp에서 구현
-### * RF.cpp
+### • RF.cpp
 ```cpp
 //RF.cpp
 ⋯
@@ -38,8 +38,8 @@ void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
 	}
 }
 ```
-
-### - TOP.cpp
+-
+### • TOP.cpp
 ```cpp
 //TOP.cpp
 ⋯
