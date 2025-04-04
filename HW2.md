@@ -87,98 +87,87 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
 - 레지스터에 쓰기
   - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
 
-#### 3. defs.h에 getppid()함수 선언
-```c
-//defs.h
+## 2. verilog에서 구현
+### • RF.v
+```verilog
+//RF.v
 ⋯
-// virtio_disk.c
-void            virtio_disk_init(void);
-void            virtio_disk_rw(struct buf *, int);
-void            virtio_disk_intr(void);
+    always @(*) begin
+        if (rd_addr1 != 0)  // $zero is always 0
+            rd_data1 = register_file[rd_addr1];
+        else
+            rd_data1 = 0;
+        
+        if (rd_addr2 != 0)  // $zero is always 0
+            rd_data2 = register_file[rd_addr2];
+        else
+            rd_data2 = 0;
+    end
+    
+	always @(posedge clk) begin
+		if (rst) begin
+			$readmemh("initial_reg.mem", register_file);
+        end else if (RegWrite && wr_addr != 0) begin  // If RegWrite is enabled, write to register
+            register_file[wr_addr] = wr_data;
+        end
+		// FILL what happens synchronously
+	end
+```
+- RF::read
+  - rd_addr1과 rd_addr2: 읽고자 하는 레지스터의 주소
+  - rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정
+  - rd_addr1이 0이 아니면 register_files[rd_addr1]의 값을 *rd_data1에 저장, rd_addr2에 대해서도 동일
+- RF::write
+  - RegWrite가 1일 경우에만 데이터를 레지스터 파일에 write
+  - wr_addr가 $zero인 경우에는 $zero 레지스터는 변경할 수 없으므로 아무 작업도 하지 않도록 설계함
+  - wr_addr가 $zero가 아니면, register_files[wr_addr]에 wr_data 값을 저장
 
-// my_syscall.c
-int            getppid(void);
-```
+### • TOP.v
+```verilog
+//TOP.v
+⋯
+    wire [31:0] rf_rd_data1;
+    wire [31:0] rf_rd_data2;
 
-#### 4. my_syscall.c에 Wrapper 함수 정의
-```c
-//my_syscall.c
-⋯
-int sys_getppid(void){
- return getppid();
-}
-```
+    RF rf_inst (
+        .clk(clk),
+        .rst(rst),
+        .rd_addr1(rd_addr1),
+        .rd_addr2(rd_addr2),
+        .rd_data1(rf_rd_data1),
+        .rd_data2(rf_rd_data2),
+        .RegWrite(RegWrite),
+        .wr_addr(wr_addr),
+        .wr_data(wr_data)
+    );
 
-#### 5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
-```c
-//syscall.h
-⋯
-#define SYS_link   19
-#define SYS_mkdir  20
-#define SYS_close  21
-#define SYS_getppid  22
-```
-```c
-//syscall.c
-⋯
-extern uint64 sys_close(void);
-extern uint64 sys_getppid(void);
-⋯
-[SYS_close]   sys_close,
-[SYS_getppid]   sys_getppid,
-```
+    // Instantiate ALU (Arithmetic Logic Unit)
+    wire [31:0] alu_result;
 
-#### 6. user.h에 사용자 함수 선언
-```c
-//user.h
-⋯
-int sleep(int);
-int uptime(void);
-int getppid(void);
-```
+    ALU alu_inst (
+        .operand1(rf_rd_data1),
+        .operand2(rf_rd_data2),
+        .shamt(shamt),
+        .funct(funct),
+        .alu_result(alu_result)
+    );
 
-#### 7. getppid()를 usys.pl에 엔트리
-```c
-//usys.pl
-⋯
-entry("sleep");
-entry("uptime");
-entry("getppid");
+    // ALU result connects directly to the write data output
+    assign wr_data = alu_result; // ALU result is written to the register file
+
+    // Connect the read data outputs directly from RF
+    assign rd_data1 = rf_rd_data1;
+    assign rd_data2 = rf_rd_data2;
 ```
+- 레지스터 읽기
+  - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
+- ALU 연산
+  - ALU 클래스의 compute 메서드를 사용하여 두 레지스터의 데이터를 처리하고 연산 결과를 wr_data에 저장
+  - ALU class의 compute 함수에 rd_data1, rd_data2, shamt, aluop 값을 전달하고, 결과는 wr_data에 담김
+- 레지스터에 쓰기
+  - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
 
 ---
-
-### 3. user program 작성
-#### 1. ./user/ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
-```c
-//ppid.c
-#include "kernel/types.h"
-#include "user/user.h"
-
-int main() {
-    printf("My student ID is 2022086244\n");
-    printf("My pid is %d\n", getpid());
-    printf("My ppid is %d\n", getppid());
-    exit(0);
-}
-```
-
-#### 2. Makefile 수정
-```c
-//Makefile
-⋯
-UPROGS=\
-	$U/_cat\
-	$U/_echo\
-	$U/_forktest\
-⋯
-	$U/_zombie\
-	$U/_ppid\
-```
-
----
-
-
 
 # 3. Result
 ## 1. make
