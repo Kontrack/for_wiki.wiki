@@ -158,13 +158,15 @@ void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
     assign rd_data1 = rf_rd_data1;
     assign rd_data2 = rf_rd_data2;
 ```
-- 레지스터 읽기
-  - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
-- ALU 연산
-  - ALU 클래스의 compute 메서드를 사용하여 두 레지스터의 데이터를 처리하고 연산 결과를 wr_data에 저장
-  - ALU class의 compute 함수에 rd_data1, rd_data2, shamt, aluop 값을 전달하고, 결과는 wr_data에 담김
-- 레지스터에 쓰기
-  - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
+- RF 인스턴스화(RF rf_inst)
+  - TOP 모듈에서 RF 모듈을 인스턴스화
+  - rd_addr1과 rd_addr2로 레지스터에서 데이터를 읽고, wr_addr와 wr_data로 ALU 결과를 레지스터 파일에 씀
+- ALU 인스턴스화(ALU alu_inst)
+  - TOP 모듈에서 ALU 모듈을 인스턴스화
+  - operand1과 operand2으로 rf_rd_data1, rf_rd_data2를 넣어줌
+- Write
+  - 연산 결과인 alu_result를 wr_data에 assign하여 레지스터 파일에 쓸 값으로 연결
+  - rd_data1, rd_data2 레지스터 파일에서 읽어온 값을 그대로 넘김
 
 ---
 
