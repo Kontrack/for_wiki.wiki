@@ -62,6 +62,39 @@
 - switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
 - R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
 
+```cpp
+//CTRL.cpp
+⋯
+    switch (opcode) {
+    case OP_RTYPE:
+        controls->RegDst = 1;   // R-type: 목적 레지스터는 rd
+        controls->ALUSrc = 0;
+        controls->RegWrite = 1;
+        controls->SignExtend = 0;  // R-type은 immediate 사용 안 함
+        // R-type 내에서 funct 필드에 따라 ALU 연산 결정
+        switch (funct) {
+        case FUNCT_JR:
+            controls->JR = 1;      // JR: Jump Register 신호 활성화
+            controls->RegWrite = 0; // JR은 레지스터에 쓰지 않음
+            break;
+        case FUNCT_SLL:
+            controls->ALUOp = ALU_SLL;
+            break;
+⋯
+    case OP_J:
+        controls->Jump = 1;  // 일반 Jump 명령어
+        break;
+
+    case OP_JAL:
+        controls->Jump = 1;  // Jump and Link: 점프
+        controls->SavePC = 1;  // PC+4 저장 (링크)
+        controls->RegWrite = 1; // $ra에 저장하기 위해 쓰기 활성화
+        break;
+⋯
+```
+- switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
+- R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
+
 ### • TOP.cpp
 ```cpp
 //TOP.cpp
