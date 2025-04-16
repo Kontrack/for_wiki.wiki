@@ -59,14 +59,8 @@
         break;
 ⋯
 ```
-- RF::read
-  - rd_addr1과 rd_addr2: 읽고자 하는 레지스터의 주소
-  - rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정
-  - rd_addr1이 0이 아니면 register_files[rd_addr1]의 값을 *rd_data1에 저장, rd_addr2에 대해서도 동일
-- RF::write
-  - RegWrite가 1일 경우에만 데이터를 레지스터 파일에 write
-  - wr_addr가 $zero인 경우에는 $zero 레지스터는 변경할 수 없으므로 아무 작업도 하지 않도록 설계함
-  - wr_addr가 $zero가 아니면, register_files[wr_addr]에 wr_data 값을 저장
+- switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
+- R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
 
 ### • TOP.cpp
 ```cpp
