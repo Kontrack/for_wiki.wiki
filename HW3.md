@@ -62,38 +62,30 @@
 - switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
 - R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
 
+
 ```cpp
 //CTRL.cpp
 ⋯
-    switch (opcode) {
-    case OP_RTYPE:
-        controls->RegDst = 1;   // R-type: 목적 레지스터는 rd
-        controls->ALUSrc = 0;
-        controls->RegWrite = 1;
-        controls->SignExtend = 0;  // R-type은 immediate 사용 안 함
-        // R-type 내에서 funct 필드에 따라 ALU 연산 결정
-        switch (funct) {
-        case FUNCT_JR:
-            controls->JR = 1;      // JR: Jump Register 신호 활성화
-            controls->RegWrite = 0; // JR은 레지스터에 쓰지 않음
-            break;
-        case FUNCT_SLL:
-            controls->ALUOp = ALU_SLL;
-            break;
-⋯
-    case OP_J:
-        controls->Jump = 1;  // 일반 Jump 명령어
-        break;
+void CTRL::splitInst(uint32_t inst, ParsedInst* parsed_inst) {
+    parsed_inst->opcode = (inst >> 26) & 0x3F;
+    parsed_inst->rs = (inst >> 21) & 0x1F;
+    parsed_inst->rt = (inst >> 16) & 0x1F;
+    parsed_inst->rd = (inst >> 11) & 0x1F;
+    parsed_inst->shamt = (inst >> 6) & 0x1F;
+    parsed_inst->funct = inst & 0x3F;
+    parsed_inst->immi = inst & 0xFFFF;
+    parsed_inst->immj = inst & 0x3FFFFFF;
+}
 
-    case OP_JAL:
-        controls->Jump = 1;  // Jump and Link: 점프
-        controls->SavePC = 1;  // PC+4 저장 (링크)
-        controls->RegWrite = 1; // $ra에 저장하기 위해 쓰기 활성화
-        break;
-⋯
+void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm) {
+    if (SignExtendFlag && (immi & 0x8000))
+        *ext_imm = 0xFFFF0000 | immi;
+    else
+        *ext_imm = immi;
+}
 ```
-- switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
-- R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
+- instruction의 상위 n-bit만 남기기 위해 inst를 각 space의 end index 만큼 right shift하고 이를 n자리수의 1을 가지는 binary와 bitwise and로 masking하여 필요한 만큼의 자릿수만 만 남겼다.
+- 부호 확장시 bitwise or연산을 통해 상위 16bit를 모두 1로 채워 음수를 유지하였고, 단순 비트수 확장인 경우 상위 16bit가 0으로 채워지도록 if문으로 상황을 구분하였다.
 
 ### • TOP.cpp
 ```cpp
