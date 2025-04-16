@@ -1,9 +1,9 @@
 # Outline
 **목표** 
-- Implement the register file → asynchronous read and synchronous write
-- Combine the RF implementation with the ALU implementation in HW1
+- implementing a single cycle CPU with additional support for jal and j
+- Using RF and ALU we have created in HW1, HW2
 
-<img width="603" alt="image" src="https://github.com/user-attachments/assets/e36a3bfc-ac1d-423c-8359-327da32b198d" />
+<img width="596" alt="image" src="https://github.com/user-attachments/assets/3da0d0cb-50ab-4807-8838-f5ceb0191ef8" />
 
 
 # 1. Design
