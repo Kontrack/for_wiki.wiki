@@ -28,31 +28,36 @@
 # 2. Implement
 
 ## 1. cpp에서 구현
-### • RF.cpp
+### • CTRL.cpp
 ```cpp
-//RF.cpp
+//CTRL.cpp
 ⋯
-void RF::read(uint32_t rd_addr1, uint32_t rd_addr2, uint32_t* rd_data1, uint32_t* rd_data2) {
-	if (rd_addr1 != 0) {
-		*rd_data1 = register_files[rd_addr1];
-	}
-	else {
-		*rd_data1 = 0;
-	}
+    switch (opcode) {
+    case OP_RTYPE:
+        controls->RegDst = 1;   // R-type: 목적 레지스터는 rd
+        controls->ALUSrc = 0;
+        controls->RegWrite = 1;
+        controls->SignExtend = 0;  // R-type은 immediate 사용 안 함
+        // R-type 내에서 funct 필드에 따라 ALU 연산 결정
+        switch (funct) {
+        case FUNCT_JR:
+            controls->JR = 1;      // JR: Jump Register 신호 활성화
+            controls->RegWrite = 0; // JR은 레지스터에 쓰지 않음
+            break;
+        case FUNCT_SLL:
+            controls->ALUOp = ALU_SLL;
+            break;
+⋯
+    case OP_J:
+        controls->Jump = 1;  // 일반 Jump 명령어
+        break;
 
-	if (rd_addr2 != 0) {
-		*rd_data2 = register_files[rd_addr2];
-	}
-	else {
-		*rd_data2 = 0;
-	}
-}
-
-void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
-	if (RegWrite == 1 && wr_addr != 0) {
-		register_files[wr_addr] = wr_data;
-	}
-}
+    case OP_JAL:
+        controls->Jump = 1;  // Jump and Link: 점프
+        controls->SavePC = 1;  // PC+4 저장 (링크)
+        controls->RegWrite = 1; // $ra에 저장하기 위해 쓰기 활성화
+        break;
+⋯
 ```
 - RF::read
   - rd_addr1과 rd_addr2: 읽고자 하는 레지스터의 주소
