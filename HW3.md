@@ -9,10 +9,10 @@
 # 1. Design
 
 ## 1. calculating address for branch
-<img width="618" alt="image" src="https://github.com/user-attachments/assets/2c9bc35f-2248-44f7-97b2-81e0f36fc3b5" />
+![image](https://github.com/user-attachments/assets/6776052b-3ef1-43f7-be61-e5dda90bd8d7)
 
-- 읽기 작업은 비동기적으로 이루어지도록 설계하였음 → rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됨
-- 레지스터 파일에서 읽기는 clk 신호에 영향을 받지 않음 → 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력되도록 설계하였음
+- branch에서 주소 계산시 PC+4의 값에 ShifLeft2(signExtend(offset))의 값을 더하여 사용하였다.
+- I-format instruction에서 address는 16bit이기 때문에 부호를 유지한 채로 32bit로 확장해줄 필요가 있었다.
 
 ## 2. calculating address for jump
 - 쓰기 작업은 동기식으로 이루어자도록 설계하였음 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
