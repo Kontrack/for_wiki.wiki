@@ -8,11 +8,13 @@
 
 # 1. Design
 
-## 1. Asynchronous Read
+## 1. calculating address for branch
+<img width="618" alt="image" src="https://github.com/user-attachments/assets/2c9bc35f-2248-44f7-97b2-81e0f36fc3b5" />
+
 - 읽기 작업은 비동기적으로 이루어지도록 설계하였음 → rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됨
 - 레지스터 파일에서 읽기는 clk 신호에 영향을 받지 않음 → 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력되도록 설계하였음
 
-## 2. Synchronous Write
+## 2. calculating address for jump
 - 쓰기 작업은 동기식으로 이루어자도록 설계하였음 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
 - 쓰기는 clk 신호에 의해 동기화되며, RegWrite 신호가 활성화되었을 때에만 수행됨
 
