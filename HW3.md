@@ -61,7 +61,7 @@
 ```
 - switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
 - R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.
-   
+    
 ```cpp
 //CTRL.cpp
 ⋯
