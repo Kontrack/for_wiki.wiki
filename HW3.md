@@ -20,6 +20,7 @@
 ## 3. control signal table
 <img width="908" alt="image" src="https://github.com/user-attachments/assets/eb14f1fe-17d1-4f1e-b488-187456b4face" />
 - 각 operation에 해당 control singal을 매칭해주었으며 dontcare에서는 해당 control sinal 변수에 어떠한 신호도 할당하지 않았다.
+- 또한 ALUop에는 직접적인 값이 아닌 global파일에 정의되어 있는 enum 또는 marcro명을 사용하였다.
 
 ---
 
