@@ -11,12 +11,11 @@
 ## 1. calculating address for branch
 ![image](https://github.com/user-attachments/assets/6776052b-3ef1-43f7-be61-e5dda90bd8d7)
 
-- branch에서 주소 계산시 PC+4의 값에 ShifLeft2(signExtend(offset))의 값을 더하여 사용하였다.
+- branch를 위한 주소 계산시 PC+4의 값에 ShifLeft2(signExtend(offset))의 값을 더하여 사용하였다.
 - I-format instruction에서 address는 16bit이기 때문에 부호를 유지한 채로 32bit로 확장해줄 필요가 있었다.
 
 ## 2. calculating address for jump
-- 쓰기 작업은 동기식으로 이루어자도록 설계하였음 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
-- 쓰기는 clk 신호에 의해 동기화되며, RegWrite 신호가 활성화되었을 때에만 수행됨
+- jump를 위한 주소 계산시 instruction에서 26bit의 address를 fetch하여 left shift 2하고 PC+4의 상위 4bit를 해당 28bit 앞에 concatenate하여 주소를 계산하였다.
 
 ---
 
