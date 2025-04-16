@@ -17,6 +17,10 @@
 ## 2. calculating address for jump
 - jump를 위한 주소 계산시 instruction에서 26bit의 address를 fetch하여 left shift 2하고 PC+4의 상위 4bit를 해당 28bit 앞에 concatenate하여 주소를 계산하였다.
 
+## 3. control signal table
+<img width="908" alt="image" src="https://github.com/user-attachments/assets/eb14f1fe-17d1-4f1e-b488-187456b4face" />
+- 각 operation에 해당 control singal을 매칭해주었으며 dontcare에서는 해당 control sinal 변수에 어떠한 신호도 할당하지 않았다.
+
 ---
 
 # 2. Implement
