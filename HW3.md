@@ -86,24 +86,80 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 - instruction의 상위 n-bit만 남기기 위해 inst를 각 space의 end index 만큼 right shift하고 이를 n자리수의 1을 가지는 binary와 bitwise and로 masking하여 필요한 만큼의 자릿수만 만 남겼다.
 - 부호 확장시 bitwise or연산을 통해 상위 16bit를 모두 1로 채워 음수를 유지하였고, 단순 비트수 확장인 경우 상위 16bit가 0으로 채워지도록 if문으로 상황을 구분하였다.
 
-### • TOP.cpp
+### • CPU.cpp
 ```cpp
-//TOP.cpp
+//CPU.cpp
 ⋯
-void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
-    uint32_t wr_addr, uint32_t shamt, uint32_t aluop,
-    uint32_t RegWrite, uint32_t* rd_data1, uint32_t* rd_data2,
-    uint32_t* wr_data) {
+    // 1. Instruction Fetch
+    mem.imemAccess(PC, &inst);
+    if (status != CONTINUE) return 0;
+#if VERBOSE
+    cout << "Fetched instruction 0x" << hex << inst << " from address 0x" << PC << dec << endl;
+#endif
 
-    rf.read(rd_addr1, rd_addr2, rd_data1, rd_data2);
+    // 2. Instruction Decode & Control Signal 생성
+    ctrl.splitInst(inst, &parsed_inst);
+    ctrl.controlSignal(parsed_inst.opcode, parsed_inst.funct, &controls);
+    ctrl.signExtend(parsed_inst.immi, 1, &ext_imm);
+    if (status != CONTINUE) return 0;
 
-    alu.compute(*rd_data1, *rd_data2, shamt, aluop, wr_data);
+    // 3. Register File Access
+    rf.read(parsed_inst.rs, parsed_inst.rt, &rs_data, &rt_data);
 
-    if (RegWrite == 1) {
-        rf.write(wr_addr, *wr_data, RegWrite);
-    }
-}
+    // 4. ALU Operand 선택: ALUSrc 신호에 따라 immediate와 register 값을 결정
+    operand1 = rs_data;
+    operand2 = (controls.ALUSrc) ? ext_imm : rt_data;
+⋯
 ```
+
+```cpp
+//CPU.cpp
+⋯
+    // 5. ALU 연산 수행
+    alu.compute(operand1, operand2, parsed_inst.shamt, controls.ALUOp, &alu_result);
+    if (status != CONTINUE) return 0;
+
+    // 6. Data Memory Access (메모리 읽기/쓰기)
+    mem.dmemAccess(alu_result, &mem_data, rt_data, controls.MemRead, controls.MemWrite);
+    if (status != CONTINUE) return 0;
+
+    // 7. Write Back 단계: 목적 레지스터 주소 및 쓰일 데이터 선택
+    wr_addr = (controls.RegDst) ? parsed_inst.rd : parsed_inst.rt;
+    wr_data = (controls.MemtoReg) ? mem_data : alu_result;
+
+    // JAL의 경우, 목적 레지스터 ($ra, 즉 31번)에 PC+4를 기록함
+    if (parsed_inst.opcode == OP_JAL)
+        wr_addr = 31;
+
+    rf.write(wr_addr, wr_data, controls.RegWrite);
+
+    // 8. PC 업데이트
+    PC_next = PC + 4;
+⋯
+```
+
+```cpp
+//CPU.cpp
+⋯
+    if (controls.Jump) {
+        // JR의 경우: R-type에서 funct가 JR이면, PC를 rs의 값으로 설정
+        if ((parsed_inst.opcode == OP_RTYPE) && (parsed_inst.funct == FUNCT_JR))
+            PC_next = rs_data;
+        else
+            PC_next = (PC_next & 0xF0000000) | (parsed_inst.immj << 2);
+    }
+    else if (controls.Branch) {
+        // BEQ의 경우: ALU에서 빼기 연산 결과(alu_result)가 0이면 branch taken
+        if (alu_result == 0)
+            PC_next += (ext_imm << 2);
+    }
+
+    PC = PC_next;  // PC 업데이트
+
+    return 1;  // 한 클럭 tick 완료
+⋯
+```
+
 - 레지스터 읽기
   - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
 - ALU 연산
