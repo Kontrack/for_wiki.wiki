@@ -520,7 +520,8 @@ $finish called at time : 6225 ns : File "C:/Users/LG/HW3/HW3.srcs/sources_1/impo
 
 # 4. Troubleshooting
 ## 1. JR과 Jump 처리 충돌
-- Jump 명령어를 처리할 때, Jump signal이 활성화되면 JR과 J/JAL을 구분 없이 처리하여 예상치 못한 주소로 분기되는 현상이 발생했다.
+**문제**  
+Jump 명령어를 처리할 때, Jump signal이 활성화되면 JR과 J/JAL을 구분 없이 처리하여 예상치 못한 주소로 분기되는 현상이 발생했다.
   - Jump와 JR signal가 동시에 활성화될 수 있는 구조에서, 우선순위를 명확히 두지 않고 처리했기 때문이다. if (Jump) 조건문만 존재하고 내부에서 JR을 판단하게 되면, 두 control signal이 모두 1일 경우 제어 흐름이 명확하지 않게 된다.  
   
 **해결**
