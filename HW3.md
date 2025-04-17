@@ -196,33 +196,21 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 ⋯
 ```
 
-Jump 처리
+### Jump 처리
+- `controls.Jump`가 활성화된 경우 무조건 JUMP를 수행하도록 했다.  
+- **JR (Jump Register)**  
+  - R-type 중 `funct == FUNCT_JR`일 때, 레지스터 `rs_data`를 그대로 `PC_next`로 설정했다.  
+- **J, JAL**  
+  - 나머지 JUMP 명령어에서는 상위 4비트 `PC[31:28]`을 보존하고, 26비트 즉시주소 `immj`를 2비트 왼쪽으로 쉬프트한 뒤(`immj << 2`) 하위 28비트로 결합하여 `{PC[31:28], immj, 2'b00}` 형식으로 계산된 주소로 JUMP했다.
 
-controls.Jump가 활성화된 경우 무조건 점프를 수행했다.
+### Branch 처리
+- `controls.Jump`가 비활성화(`0`)이고 `controls.Branch`가 활성화(`1`)된 경우에만 branch를 수행했다.  
+- **BEQ**  
+  - ALU 연산 결과(`alu_result`)가 `0`일 때 분기 조건이 만족되어, 부호 확장된 오프셋 `ext_imm`을 2비트 왼쪽으로 쉬프트한 값(`ext_imm << 2`)을 `PC_next`에 더했다.
 
-JR (Jump Register): R-type 중 funct == FUNCT_JR일 때, 레지스터 rs_data를 그대로 PC_next로 설정했다.
-
-J, JAL: 나머지 점프 명령어에서는 {PC[31:28], immj, 2'b00} 형식으로 계산된 주소로 점프했다.
-
-Branch 처리
-
-controls.Jump가 비활성화이고 controls.Branch가 활성화된 경우에만 분기 로직을 실행했다.
-
-BEQ: ALU 연산 결과(alu_result)가 0일 때 분기 조건이 만족되어, ext_imm << 2 오프셋을 PC_next에 더했다.
-
-PC 최종 갱신
-
-위 과정을 통해 계산된 PC_next를 PC 레지스터에 기록했다.
-
-return 1;으로 한 사이클이 정상적으로 완료되었음을 호출자에게 알렸다.
-
-- 레지스터 읽기
-  - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
-- ALU 연산
-  - ALU 클래스의 compute 메서드를 사용하여 두 레지스터의 데이터를 처리하고 연산 결과를 wr_data에 저장
-  - ALU class의 compute 함수에 rd_data1, rd_data2, shamt, aluop 값을 전달하고, 결과는 wr_data에 담김
-- 레지스터에 쓰기
-  - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
+### PC 최종 갱신
+- 위 과정을 통해 계산된 `PC_next` 값을 `PC` 레지스터에 기록했다.  
+- `return 1;`을 통해 한 클럭 사이클이 정상적으로 완료되었음을 호출자에게 알렸다.  
 
 ## 2. verilog에서 구현
 ### • RF.v
