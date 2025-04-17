@@ -254,13 +254,7 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
             end
 ⋯
 ```
-- asynchronous read(always @(*) begin)
-  - rd_addr1과 rd_addr2에 해당하는 주소를 통해 레지스터 파일에서 데이터를 read
-  - **$zero**는 항상 0이므로, rd_addr1 또는 rd_addr2가 0일 경우 해당 값은 0으로 설정됨
-- synchronous write(always @(posedge clk) begin)
-  - **clk**의 positive edge에서 동작
-  - **rst**이 활성화되면 레지스터 파일을 초기화하고, **RegWrite**가 1일 경우에만 데이터를 지정된 레지스터 주소에 write
-  - else if 조건문의 **wr_addr != 0**은 $zero에 값을 쓰지 않기 위해 추가하였음
+- CTRL.cpp과 마찬가지로 case문을 통해 각 operation에 맞는 control singal을 할당해주었고, R-Type instruction은 nested case문을 통해 funct값을 읽어 알맞은 control singal을 할당해주었다.
 
 ### • CPU.v
 ```verilog
@@ -440,16 +434,67 @@ module CPU(
     end
 
 endmodule
-```
-- RF 인스턴스화(RF rf_inst)
-  - TOP 모듈에서 RF 모듈을 인스턴스화
-  - rd_addr1과 rd_addr2로 레지스터에서 데이터를 읽고, wr_addr와 wr_data로 ALU 결과를 레지스터 파일에 씀
-- ALU 인스턴스화(ALU alu_inst)
-  - TOP 모듈에서 ALU 모듈을 인스턴스화
-  - operand1과 operand2으로 rf_rd_data1, rf_rd_data2를 넣어줌
-- Write
-  - 연산 결과인 alu_result를 wr_data에 assign하여 레지스터 파일에 쓸 값으로 넘김
-  - rd_data1, rd_data2 레지스터 파일에서 읽어온 값을 그대로 넘김
+```  
+1. **instruction fetch**
+- PC register로 IMEM을 주소 지정해 32‑bit 명령어를 읽는다. 
+- slicing을 통해 opcode, rs, rt, rd, shamt, funct, I‑format 즉시값, J‑format 주소를 분리한다. 
+- halt 신호는 instruction word가 0일 때 1이 되어 시뮬레이션을 종료시킨다.
+
+2. 제어 신호 생성 (CTRL 인스턴스)
+
+opcode / funct를 CTRL 모듈에 전달하여 데이터 경로 제어선(RegDst, ALUSrc, MemRead, MemWrite, MemtoReg, RegWrite, Branch, Jump, JR, SavePC, SignExtend, ALUOp)을 얻는다.
+
+네임드‑포트 매핑을 사용해 가독성을 높였다.
+
+3. 즉시값 처리
+
+SignExtend 플래그와 즉시값의 부호 비트를 조합하여 삼항 연산자로 부호‑/zero‑확장된 32‑bit ext_imm를 생성한다.
+
+4. 레지스터 파일 (RF) 인터페이스
+
+읽기 주소는 rs와 rt를 그대로 사용해 비동기 읽기를 수행하고, 주소 0이면 항상 0을 반환한다.
+
+쓰기 주소/데이터는 Write‑Back 블록에서 계산 후 RegWrite가 활성화될 때만 기록한다.
+
+5. ALU 입력 및 연산
+
+첫 번째 피연산자는 rs 데이터, 두 번째 피연산자는 ALUSrc 신호로 확장 즉시값 또는 rt 데이터를 선택한다.
+
+ALUOp와 shamt를 함께 넘겨 산술·논리·시프트·비교 기능을 단일 모듈에서 수행하도록 했다.
+
+6. 데이터 메모리(MEM) 접근
+
+ALU 결과를 주소로 사용한다.
+
+MemRead / MemWrite 신호에 따라 메모리 읽기 또는 쓰기를 트리거한다. 
+
+sw 명령은 rt 데이터를 그대로 mem_write_data에 연결해 저장한다.
+
+7. Write‑Back 단계
+
+목적 레지스터 선택: RegDst=1이면 rd, 0이면 rt.
+
+쓰기 데이터 선택: MemtoReg=1이면 메모리 읽은 값, 0이면 ALU 결과.
+
+SavePC=1(JAL)인 경우 $ra(31) 에 PC+4를 저장하도록 주소와 데이터를 강제 지정한다.
+
+8. 분기·점프 및 PC_next 계산
+
+기본값으로 PC+4를 계산한다.
+
+Branch가 1이고 ALU 결과가 0(BEQ) 이면, 부호 확장된 오프셋을 2비트 왼쪽 쉬프트해 더한다.
+
+Jump가 1이면 JR 여부를 검사한다.
+
+JR : rs 데이터로 절대 점프.
+
+J/JAL : 상위 4비트는 현재 PC, 하위 28비트는 immj<<2를 연결해 절대 주소 형성.
+
+9. 동기식 PC 갱신
+
+항상 블록에서 계산된 PC_next를 posedge clk에서 PC에 로드한다.
+
+rst가 1이면 PC를0으로 초기화한다.
 
 ---
 
