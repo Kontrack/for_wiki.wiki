@@ -487,10 +487,17 @@ g++ -Wall -Wextra -O2 -c RF.cpp -o RF.o
 g++ -Wall -Wextra -O2 -c MEM.cpp -o MEM.o
 g++ -Wall -Wextra -O2 -c CTRL.cpp -o CTRL.o
 g++ -Wall -Wextra -O2 -o cpu main.o CPU.o ALU.o RF.o MEM.o CTRL.o
+kontrack@DESKTOP-BJ4BPMI:~/HW3$ ./cpu testcase1.hex
+Loading instruction memory...
+Starting CPU simulation...
+s
+c
+Simulation done successfully.
 ```
 <img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
 
-
+우선 MARS를 통해 testcase1.asm을 testcase.hex의 hex file로 dump하였다.  
+이후
 make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다. 이를 추후 verilog 테스트를 위해 vivado 프로젝트의 memory file에 넣어주었다.
 
 ## 2. verilog 실행 결과
