@@ -507,13 +507,14 @@ program이 종료된 후 verilog testbench를 위한 .mem파일이 정상적으�
 ## 2. verilog 실행 결과
 ```verilog
 ⋯
-PASSED
-PASSED
-PASSED
-PASSED = 10000, FAILED = 0
-$finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/imports/verilog/TOP_tb.v" Line 124
+run all
+Program Terminate
+
+Simulation success!!!
+$finish called at time : 6225 ns : File "C:/Users/LG/HW3/HW3.srcs/sources_1/imports/verilog/CPU_tb.v" Line 56
 ```
-모든 testline에 대해 성공을 반환하였다.
+앞서 testcase1.hex에 대해 cpp이 생성했던 .mem file들 바탕으로 verilog 코드를 수행해본 결과 성공적으로 simulation을 완료하였다.  
+<img width="1279" alt="image" src="https://github.com/user-attachments/assets/a74f8f49-0057-4a7e-950b-be29996c1dc9" /><sup>run all 결과</sup>  
 
 ---
 
