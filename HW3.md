@@ -499,9 +499,9 @@ Simulation done successfully.
 이후 make을 통해 컴파일 하여 생성된 cpu에 testcase1.hex를 명령인자로 넣고 실행 한 결과 정상적으로 Starting CPU simulation...의 message가 출력되었다.  
 여기에 s를 통해 1cycle을 움직이고 r로 register의 결과를 dump하면서 MARS와 1 step씩 비교하며 정상적으로 구동되는지를 확인하였다.
 <img width="1196" alt="image" src="https://github.com/user-attachments/assets/1185573a-bbf2-4c0d-97bc-54b94197cebf" />  
-^1step 실행 결과^
+<sup>1 step 실행 결과</sup>
 <img width="1201" alt="image" src="https://github.com/user-attachments/assets/494c7965-bdf2-4703-a903-99e905742701" />  
-^run all 실행 결과^
+<sup>run all 결과</sup>
 
 ## 2. verilog 실행 결과
 ```verilog
