@@ -112,6 +112,25 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 ⋯
 ```
 
+1. **Instruction Fetch (IF)**  
+   - `mem.imemAccess(PC, &inst);`를 호출해서, 당시 PC가 가리키던 주소에서 명령어를 읽어왔다. 내부적으로는 `inst_addr >> 2` 인덱스를 사용해서 IMEM에서 32비트 명령어를 가져왔다.  
+   - `if (status != CONTINUE) return 0;`로 메모리 오버플로우나 비정렬 접근 같은 오류가 감지되면 바로 함수를 빠져나가도록 했다.  
+   - `VERBOSE` 모드가 활성화된 상태에서는, 읽어온 명령어와 PC 값을 로그에 출력했다.
+
+2. **Instruction Decode (ID) 및 Control Signal 생성**  
+   - `ctrl.splitInst(inst, &parsed_inst);`를 통해 32비트 `inst`를 opcode(31–26), rs(25–21), rt(20–16), rd(15–11), shamt(10–6), funct(5–0), immediate(15–0), jump address(25–0)로 분리했다.  
+   - `ctrl.controlSignal(parsed_inst.opcode, parsed_inst.funct, &controls);`를 호출하여 opcode와 funct를 바탕으로 모든 제어 신호(RegDst, ALUSrc, MemRead, MemWrite, Branch, Jump, JR, SavePC, ALUOp, SignExtend, RegWrite, MemtoReg)를 설정했다.  
+   - `ctrl.signExtend(parsed_inst.immi, 1, &ext_imm);`를 실행해 16비트 즉시값을 부호 확장(또는 zero‑extension)해서 32비트 `ext_imm`로 만들었다.  
+   - 잘못된 opcode나 funct로 오류가 발생할 경우를 대비해, 다시 `status`를 확인해서 오류 시 즉시 반환하도록 했다.
+
+3. **Register File Access**  
+   - `rf.read(parsed_inst.rs, parsed_inst.rt, &rs_data, &rt_data);`를 호출해서, 두 개의 레지스터 주소(rs, rt)에 해당하는 값을 비동기적으로 읽어왔다.  
+   - `$zero` 레지스터는 주소가 0이면 항상 0을 반환하도록 보호 로직을 구현했다.
+
+4. **ALU Operand 선택 및 EX 준비**  
+   - `operand1 = rs_data;`로 첫 번째 피연산자를 `rs_data`로 지정했다.  
+   - `operand2 = (controls.ALUSrc) ? ext_imm : rt_data;`로 `ALUSrc` 신호에 따라 즉시값(`ext_imm`) 또는 두 번째 레지스터 값(`rt_data`)을 두 번째 피연산자로 선택했다.  
+
 ```cpp
 //CPU.cpp
 ⋯
