@@ -210,33 +210,49 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 
 ### PC 최종 갱신
 - 위 과정을 통해 계산된 `PC_next` 값을 `PC` 레지스터에 기록했다.  
-- `return 1;`을 통해 한 클럭 사이클이 정상적으로 완료되었음을 호출자에게 알렸다.  
+- `return 1;`을 통해 한 clock cycle이 정상적으로 완료되었음을 caller에게 알렸다.  
 
 ## 2. verilog에서 구현
-### • RF.v
+### • CTRL.v
 ```verilog
-//RF.v
+//CTRL.v
 ⋯
-    always @(*) begin
-        if (rd_addr1 != 0)  // $zero is always 0
-            rd_data1 = register_file[rd_addr1];
-        else
-            rd_data1 = 0;
-        
-        if (rd_addr2 != 0)  // $zero is always 0
-            rd_data2 = register_file[rd_addr2];
-        else
-            rd_data2 = 0;
-    end
-    
-	always @(posedge clk) begin
-		if (rst) begin
-			$readmemh("initial_reg.mem", register_file);
-        end else if (RegWrite && wr_addr != 0) begin  // If RegWrite is enabled, write to register
-            register_file[wr_addr] = wr_data;
-        end
-		// FILL what happens synchronously
-	end
+        case(opcode)
+            `OP_RTYPE: begin
+                RegDst     = 1'b1;
+                ALUSrc     = 1'b0;
+                RegWrite   = 1'b1;
+                SignExtend = 1'b0;
+                case(funct)
+                    `FUNCT_JR: begin
+                        JR       = 1'b1;  // JR: Jump Register
+                        RegWrite = 1'b0;  // JR는 레지스터 쓰기 없음
+                    end
+                    `FUNCT_SLL:   ALUOp = `ALU_SLL;
+                    `FUNCT_SRL:   ALUOp = `ALU_SRL;
+                    `FUNCT_SRA:   ALUOp = `ALU_SRA;
+                    `FUNCT_ADDU:  ALUOp = `ALU_ADDU;
+                    `FUNCT_SUBU:  ALUOp = `ALU_SUBU;
+                    `FUNCT_AND:   ALUOp = `ALU_AND;
+                    `FUNCT_OR:    ALUOp = `ALU_OR;
+                    `FUNCT_XOR:   ALUOp = `ALU_XOR;
+                    `FUNCT_NOR:   ALUOp = `ALU_NOR;
+                    `FUNCT_SLT:   ALUOp = `ALU_SLT;
+                    `FUNCT_SLTU:  ALUOp = `ALU_SLTU;
+                    default:      ALUOp = 4'bxxxx; // 미지원 funct
+                endcase
+            end
+
+            `OP_J: begin
+                Jump = 1'b1;
+            end
+
+            `OP_JAL: begin
+                Jump    = 1'b1;
+                SavePC  = 1'b1;
+                RegWrite = 1'b1;
+            end
+⋯
 ```
 - asynchronous read(always @(*) begin)
   - rd_addr1과 rd_addr2에 해당하는 주소를 통해 레지스터 파일에서 데이터를 read
@@ -246,42 +262,184 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
   - **rst**이 활성화되면 레지스터 파일을 초기화하고, **RegWrite**가 1일 경우에만 데이터를 지정된 레지스터 주소에 write
   - else if 조건문의 **wr_addr != 0**은 $zero에 값을 쓰지 않기 위해 추가하였음
 
-### • TOP.v
+### • CPU.v
 ```verilog
-//TOP.v
+//CPU.v
 ⋯
-    wire [31:0] rf_rd_data1;
-    wire [31:0] rf_rd_data2;
+module CPU(
+    input        clk,
+    input        rst,
+    output       halt
+    );
+    
+    // Instruction-related wires
+    wire [31:0] inst;
+    wire [5:0]  opcode;
+    wire [4:0]  rs;
+    wire [4:0]  rt;
+    wire [4:0]  rd;
+    wire [4:0]  shamt;
+    wire [5:0]  funct;
+    wire [15:0] immi;
+    wire [25:0] immj;
 
-    RF rf_inst (
+    // Control-related wires
+    wire        RegDst;
+    wire        Jump;
+    wire        Branch;
+    wire        JR;
+    wire        MemRead;
+    wire        MemtoReg;
+    wire        MemWrite;
+    wire        ALUSrc;
+    wire        SignExtend;
+    wire        RegWrite;
+    wire [3:0]  ALUOp;
+    wire        SavePC;
+
+    // Sign-extended immediate
+    wire [31:0] ext_imm;
+    
+    // RF-related wires
+    wire [4:0]  rd_addr1;
+    wire [4:0]  rd_addr2;
+    wire [31:0] rd_data1;
+    wire [31:0] rd_data2;
+    reg  [4:0]  wr_addr;
+    reg  [31:0] wr_data;
+
+    // MEM-related wires
+    wire [31:0] mem_addr;
+    wire [31:0] mem_write_data;
+    wire [31:0] mem_read_data;
+
+    // ALU-related wires
+    wire [31:0] operand1;
+    wire [31:0] operand2;
+    wire [31:0] alu_result;
+
+    // Program Counter
+    reg [31:0] PC;
+    reg [31:0] PC_next;
+    
+    // 하드웨어에 따라 halt 신호는 inst가 0인 경우로 정의
+    assign halt = (inst == 32'b0);
+    
+    // instruction 필드 분리 (MIPS 명령어 형식)
+    assign opcode = inst[31:26];
+    assign rs     = inst[25:21];
+    assign rt     = inst[20:16];
+    assign rd     = inst[15:11];
+    assign shamt  = inst[10:6];
+    assign funct  = inst[5:0];
+    assign immi   = inst[15:0];
+    assign immj   = inst[25:0];
+    
+    // sign-extension (SignExtend 신호에 따라 immediate 부호 확장)
+    assign ext_imm = (SignExtend && immi[15]) ? {16'hFFFF, immi} : {16'b0, immi};
+    
+    // RF: 읽기 포트는 rs, rt를 사용
+    assign rd_addr1 = rs;
+    assign rd_addr2 = rt;
+    
+    // ALU 입력 선택
+    assign operand1 = rd_data1;
+    assign operand2 = (ALUSrc) ? ext_imm : rd_data2;
+    
+    // 메모리 주소는 ALU 결과를 사용 (lw, sw 등)
+    assign mem_addr = alu_result;
+    assign mem_write_data = rd_data2; // 저장할 데이터
+    
+    // CTRL 모듈 인스턴스 (opcode, funct를 기반으로 제어 신호 생성)
+    CTRL ctrl (
+        .opcode(opcode),
+        .funct(funct),
+        .RegDst(RegDst),
+        .Jump(Jump),
+        .Branch(Branch),
+        .JR(JR),
+        .MemRead(MemRead),
+        .MemtoReg(MemtoReg),
+        .MemWrite(MemWrite),
+        .ALUSrc(ALUSrc),
+        .SignExtend(SignExtend),
+        .RegWrite(RegWrite),
+        .ALUOp(ALUOp),
+        .SavePC(SavePC)
+    );
+    
+    // RF 모듈 인스턴스
+    RF rf (
         .clk(clk),
         .rst(rst),
         .rd_addr1(rd_addr1),
         .rd_addr2(rd_addr2),
-        .rd_data1(rf_rd_data1),
-        .rd_data2(rf_rd_data2),
+        .rd_data1(rd_data1),
+        .rd_data2(rd_data2),
         .RegWrite(RegWrite),
         .wr_addr(wr_addr),
         .wr_data(wr_data)
     );
-
-    // Instantiate ALU (Arithmetic Logic Unit)
-    wire [31:0] alu_result;
-
-    ALU alu_inst (
-        .operand1(rf_rd_data1),
-        .operand2(rf_rd_data2),
+    
+    // MEM 모듈 인스턴스 (instruction 및 data memory)
+    MEM mem (
+        .clk(clk),
+        .rst(rst),
+        .inst_addr(PC),
+        .inst(inst),
+        .mem_addr(mem_addr),
+        .MemWrite(MemWrite),
+        .mem_write_data(mem_write_data),
+        .mem_read_data(mem_read_data)
+    );
+    
+    // ALU 모듈 인스턴스
+    ALU alu (
+        .operand1(operand1),
+        .operand2(operand2),
         .shamt(shamt),
-        .funct(funct),
+        .funct(ALUOp),
         .alu_result(alu_result)
     );
+    
+    // PC 업데이트 및 분기/점프 로직
+    always @(*) begin
+        // 기본적으로 PC + 4
+        PC_next = PC + 4;
+        // Branch (BEQ, BNE)일 경우: ALU 결과가 0이면 branch target 계산
+        if (Branch && (alu_result == 32'b0)) begin
+            // immediate를 좌측 2비트 쉬프트 후 더함 (offset)
+            PC_next = PC + 4 + { {14{immi[15]}}, immi, 2'b00};
+        end
+        // Jump 명령 (J, JAL, JR)
+        if (Jump) begin
+            if (JR)
+                PC_next = rd_data1;  // JR: rs 레지스터 값
+            else
+                PC_next = {PC[31:28], immj, 2'b00}; // 점프 주소 형식
+        end
+    end
+    
+    // Write-back: write address 및 data 결정
+    always @(*) begin
+        if (SavePC) begin
+            wr_addr = 5'd31;        // JAL: $ra = 31
+            wr_data = PC + 4;
+        end else begin
+            wr_addr = (RegDst) ? rd : rt;
+            wr_data = (MemtoReg) ? mem_read_data : alu_result;
+        end
+    end
 
-    // ALU result connects directly to the write data output
-    assign wr_data = alu_result; // ALU result is written to the register file
+    // PC 레지스터 업데이트 (동기식)
+    always @(posedge clk) begin
+        if (rst)
+            PC <= 32'b0;
+        else
+            PC <= PC_next;
+    end
 
-    // Connect the read data outputs directly from RF
-    assign rd_data1 = rf_rd_data1;
-    assign rd_data2 = rf_rd_data2;
+endmodule
 ```
 - RF 인스턴스화(RF rf_inst)
   - TOP 모듈에서 RF 모듈을 인스턴스화
