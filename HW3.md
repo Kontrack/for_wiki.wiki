@@ -467,8 +467,8 @@ endmodule
 - 기본값으로 PC+4를 계산한다.
 - Branch가 1이고 alu_result가 0이면, signExtend된 offest을 shift left 2해서 더한다.
 - Jump가 1이면 JR 여부를 검사한다.
- - JR : rs 레지스터 값에 해당하는 주소로 jump
- - J/JAL : 상위 4bit는 현재 PC, 하위 28bit는 immj<<2를 concatenate한 주소로 jump
+  - JR : rs 레지스터 값에 해당하는 주소로 jump
+  - J/JAL : 상위 4bit는 현재 PC, 하위 28bit는 immj<<2를 concatenate한 주소로 jump
 
 9. **동기식 PC 갱신**
 항상 블록에서 계산된 PC_next를 posedge clk에서 PC에 로드한다.
