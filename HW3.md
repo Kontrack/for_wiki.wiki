@@ -513,7 +513,7 @@ Program Terminate
 Simulation success!!!
 $finish called at time : 6225 ns : File "C:/Users/LG/HW3/HW3.srcs/sources_1/imports/verilog/CPU_tb.v" Line 56
 ```
-앞서 testcase1.hex에 대해 cpp이 생성했던 .mem file들 바탕으로 verilog 코드를 수행해본 결과 성공적으로 simulation을 완료하였다.  
+앞서 testcase1.hex에 대해 cpp이 생성했던 .mem file들 바탕으로 vivado에서 verilog 코드를 수행해본 결과 성공적으로 simulation을 완료하였다.  
 <img width="1279" alt="image" src="https://github.com/user-attachments/assets/a74f8f49-0057-4a7e-950b-be29996c1dc9" /><sup>run all 결과</sup>  
 
 ---
