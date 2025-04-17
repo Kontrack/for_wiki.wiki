@@ -196,6 +196,26 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 ⋯
 ```
 
+Jump 처리
+
+controls.Jump가 활성화된 경우 무조건 점프를 수행했다.
+
+JR (Jump Register): R-type 중 funct == FUNCT_JR일 때, 레지스터 rs_data를 그대로 PC_next로 설정했다.
+
+J, JAL: 나머지 점프 명령어에서는 {PC[31:28], immj, 2'b00} 형식으로 계산된 주소로 점프했다.
+
+Branch 처리
+
+controls.Jump가 비활성화이고 controls.Branch가 활성화된 경우에만 분기 로직을 실행했다.
+
+BEQ: ALU 연산 결과(alu_result)가 0일 때 분기 조건이 만족되어, ext_imm << 2 오프셋을 PC_next에 더했다.
+
+PC 최종 갱신
+
+위 과정을 통해 계산된 PC_next를 PC 레지스터에 기록했다.
+
+return 1;으로 한 사이클이 정상적으로 완료되었음을 호출자에게 알렸다.
+
 - 레지스터 읽기
   - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
 - ALU 연산
