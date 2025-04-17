@@ -441,51 +441,52 @@ endmodule
    - halt 신호는 instruction word가 0일 때 1이 되어 시뮬레이션을 종료시킨다.
 
 2. **control signal 생성**
-  - opcode / funct를 CTRL 모듈에 전달하여 control signal을 return받는다.
+   - opcode / funct를 CTRL 모듈에 전달하여 control signal을 return받는다.
 
 3. **immediate값 처리**
-  - SignExtend signal과 immediate값의 부호 비트를 조합하여 삼항 연산자로 부호‑/zero‑확장된 32‑bit ext_imm를 생성한다.
+   - SignExtend signal과 immediate값의 부호 비트를 조합하여 삼항 연산자로 부호‑/zero‑확장된 32‑bit ext_imm를 생성한다.
 
 4. **RF**
-  - read address는 rs와 rt를 그대로 사용해 asynchronous 읽기를 수행하고, 주소가 0이면 항상 0을 return한다.
-  - write address/data는 Write‑Back block에서 계산 후 RegWrite가 활성화될 때만 기록한다.
+   - read address는 rs와 rt를 그대로 사용해 asynchronous 읽기를 수행하고, 주소가 0이면 항상 0을 return한다.
+   - write address/data는 Write‑Back block에서 계산 후 RegWrite가 활성화될 때만 기록한다.
 
 5. **ALU**
-  - 첫 번째 operand는 rs, 두 번째 operand는 ALUSrc 신호로 immediate값 또는 rt 데이터를 선택한다.
+   - 첫 번째 operand는 rs, 두 번째 operand는 ALUSrc 신호로 immediate값 또는 rt 데이터를 선택한다.
 
 6. **MEM**
-  - ALU의 결과를 주소로 사용한다.
-  - MemRead / MemWrite signal에 따라 memory read/write를 수행한다.
-  - sw operation은 rt data를 그대로 mem_write_data에 연결해 store한다.
+   - ALU의 결과를 주소로 사용한다.
+   - MemRead / MemWrite signal에 따라 memory read/write를 수행한다.
+   - sw operation은 rt data를 그대로 mem_write_data에 연결해 store한다.
 
 7. **Write‑Back**
-  - target reg 선택: RegDst=1이면 rd, 0이면 rt.
-  - data to write 선택: MemtoReg=1이면 메모리를 읽은 값, 0이면 ALU의 결과.
-  - SavePC=1인 경우 $ra(31) 에 PC+4를 저장하도록 주소와 데이터를 강제 지정한다.
+   - target reg 선택: RegDst=1이면 rd, 0이면 rt.
+   - data to write 선택: MemtoReg=1이면 메모리를 읽은 값, 0이면 ALU의 결과.
+   - SavePC=1인 경우 $ra(31) 에 PC+4를 저장하도록 주소와 데이터를 강제 지정한다.
 
 8. **branch/jump 및 PC_next 계산**
-  - 기본값으로 PC+4를 계산한다.
-  - Branch가 1이고 alu_result가 0이면, signExtend된 offest을 shift left 2해서 더한다.
-  - Jump가 1이면 JR 여부를 검사한다.
-    - JR : rs 레지스터 값에 해당하는 주소로 jump
-    - J/JAL : 상위 4bit는 현재 PC, 하위 28bit는 immj<<2를 concatenate한 주소로 jump
+   - 기본값으로 PC+4를 계산한다.
+   - Branch가 1이고 alu_result가 0이면, signExtend된 offest을 shift left 2해서 더한다.
+   - Jump가 1이면 JR 여부를 검사한다.
+     - JR : rs 레지스터 값에 해당하는 주소로 jump
+     - J/JAL : 상위 4bit는 현재 PC, 하위 28bit는 immj<<2를 concatenate한 주소로 jump
 
 9. **PC 갱신**
-  - always block에서 계산된 PC_next를 positive edge에서 PC에 적용한다.
-  - rst가 1이면 PC를0으로 초기화한다.
+   - always block에서 계산된 PC_next를 positive edge에서 PC에 적용한다.
+   - rst가 1이면 PC를0으로 초기화한다.
 
 ---
 
 # 3. Result
 ## 1. cpp 실행 결과
 ```linux
-kontrack@DESKTOP-BJ4BPMI:~/HW2$ make
+kontrack@DESKTOP-BJ4BPMI:~/HW3$ make
 g++ -Wall -Wextra -O2 -c main.cpp -o main.o
+g++ -Wall -Wextra -O2 -c CPU.cpp -o CPU.o
 g++ -Wall -Wextra -O2 -c ALU.cpp -o ALU.o
 g++ -Wall -Wextra -O2 -c RF.cpp -o RF.o
-g++ -Wall -Wextra -O2 -c TOP.cpp -o TOP.o
-g++ -Wall -Wextra -O2 -o top main.o ALU.o RF.o TOP.o
-kontrack@DESKTOP-BJ4BPMI:~/HW2$ ./top
+g++ -Wall -Wextra -O2 -c MEM.cpp -o MEM.o
+g++ -Wall -Wextra -O2 -c CTRL.cpp -o CTRL.o
+g++ -Wall -Wextra -O2 -o cpu main.o CPU.o ALU.o RF.o MEM.o CTRL.o
 ```
 <img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
 
