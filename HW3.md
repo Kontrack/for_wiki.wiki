@@ -501,7 +501,7 @@ Simulation done successfully.
 <img width="1196" alt="image" src="https://github.com/user-attachments/assets/1185573a-bbf2-4c0d-97bc-54b94197cebf" /><sup>1 step 실행 결과</sup>
 <img width="1201" alt="image" src="https://github.com/user-attachments/assets/494c7965-bdf2-4703-a903-99e905742701" /><sup>run all 결과</sup>  
 모든 결과가 일치하는 것을 확인하였다.  
-<img width="514" alt="image" src="https://github.com/user-attachments/assets/347aebd0-2028-47e1-b6c0-a3e10cb9cb48" />
+<img width="514" alt="image" src="https://github.com/user-attachments/assets/347aebd0-2028-47e1-b6c0-a3e10cb9cb48" />  
 program이 종료된 후 verilog testbench를 위한 .mem파일이 정상적으로 생성되었다.
 
 ## 2. verilog 실행 결과
