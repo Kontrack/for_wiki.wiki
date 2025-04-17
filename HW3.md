@@ -496,9 +496,9 @@ Simulation done successfully.
 ```
 <img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
 
-우선 MARS를 통해 testcase1.asm을 testcase.hex의 hex file로 dump하였다.  
-이후
-make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다. 이를 추후 verilog 테스트를 위해 vivado 프로젝트의 memory file에 넣어주었다.
+우선 MARS를 통해 testcase1.asm을 testcase1.hex의 hex file로 dump하였다.  
+이후 make을 통해 컴파일 하여 생성된 cpu에 testcase1.hex를 명령인자로 넣고 실행 한 결과 정상적으로 Starting CPU simulation...의 message가 출력되었다.  
+여기에 s를 통해 1cycle을 움직이고 r로 register의 결과를 dump하면서 MARS와 1 step씩 비교하며 정상적으로 구동되는지를 확인하였다.
 
 ## 2. verilog 실행 결과
 ```verilog
