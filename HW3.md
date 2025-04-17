@@ -436,9 +436,9 @@ module CPU(
 endmodule
 ```  
 1. **instruction fetch**
-  - PC register로 IMEM을 주소 지정해 32‑bit 명령어를 읽는다. 
-  - slicing을 통해 opcode, rs, rt, rd, shamt, funct, I‑format 즉시값, J‑format 주소를 분리한다. 
-  - halt 신호는 instruction word가 0일 때 1이 되어 시뮬레이션을 종료시킨다.
+   - PC register로 IMEM을 주소 지정해 32‑bit 명령어를 읽는다. 
+   - slicing을 통해 opcode, rs, rt, rd, shamt, funct, I‑format 즉시값, J‑format 주소를 분리한다. 
+   - halt 신호는 instruction word가 0일 때 1이 되어 시뮬레이션을 종료시킨다.
 
 2. **control signal 생성**
   - opcode / funct를 CTRL 모듈에 전달하여 control signal을 return받는다.
