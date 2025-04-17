@@ -157,6 +157,23 @@ void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm)
 ⋯
 ```
 
+6. **Data Memory Access (MEM 단계)**  
+   - `mem.dmemAccess(alu_result, &mem_data, rt_data, controls.MemRead, controls.MemWrite);`를 통해  
+     - **메모리 읽기**(`MemRead == 1`): `alu_result`를 주소로 사용해 데이터를 읽어 `mem_data`에 저장했다.  
+     - **메모리 쓰기**(`MemWrite == 1`): `rt_data`를 쓰기 데이터로 사용해 `alu_result` 주소에 기록했다.  
+   - 메모리 오버플로우나 비정렬 접근 등 오류(`status != CONTINUE`) 시 즉시 반환했다.
+
+7. **Write Back 단계 (WB)**  
+   - 목적 레지스터 번호(`wr_addr`)를 `RegDst` 신호에 따라 R‑type(`rd`) 또는 I‑type(`rt`) 중 하나로 선택했다.  
+   - 실제 쓸 데이터(`wr_data`)를 `MemtoReg` 신호에 따라 메모리에서 읽은 값(`mem_data`) 또는 ALU 연산 결과(`alu_result`) 중 하나로 결정했다.  
+   - **JAL** 명령어(`opcode == OP_JAL`)일 때는 `$ra`(31번 레지스터)에 `PC+4`를 저장해야 하므로, `wr_addr`를 31로 덮어썼다.  
+   - 마지막으로 `rf.write(wr_addr, wr_data, controls.RegWrite);`를 호출해, `RegWrite`가 활성화된 경우에만 레지스터 파일에 결과를 기록했다.
+
+8. **PC 업데이트**  
+   - 기본적으로 `PC_next = PC + 4;`로 다음 순차 명령어 주소를 계산했다.  
+   - 이후 **Branch** 또는 **Jump** 신호에 따라 적절히 수정된 `PC_next`를 결정하고,  
+   - 클럭 상승엣지에서 `PC <= PC_next;`로 PC를 갱신했다.
+
 ```cpp
 //CPU.cpp
 ⋯
