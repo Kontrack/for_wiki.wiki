@@ -20,15 +20,10 @@
 - proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
 - proc.c 내에는 scheduler mode switching을 위한 전역변수인 int FCFS가 있으며 FCFS=1이면 FCFS mode인 것이고 0이면 MLFQ mode인 것이다. 시작시 1로 초기화한다.
 - scheduler내에는 priority boosting을 위한 int globaltick 변수가 있다.
-```c
-int getppid(void) {
-    // 원하는 작업 수행
-}
-```
 
-### 2. Makefile에 파일 추가
-- **파일:** `Makefile`
-- 커널 컴파일 대상에 추가한 소스파일 포함
+### 2. FCFS mode
+- default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 과정상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
+- timer interrupt의 영향을 받지 않고 한 번 수행한 일을 terminate 또는 자발적 yield/sleep 할 때 까지 처리한다.
 
 ```makefile
 OBJS = \
