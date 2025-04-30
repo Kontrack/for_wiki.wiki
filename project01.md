@@ -558,23 +558,28 @@ s 7 finished (total = 100000)
 - process가 switch되면 그때 CPU를 잡게된 process의 pid를 출력하도록 testc code를 설계했다.
 - RR방식이라 time quantum에 영향을 받는다. 한 process가 자신의 일을 끝마칠 때까지 CPU를 점유하고 있는 것이 아니라 번갈아가며 일을 수행하고 있는 것을 볼 수 있다.
 
-## 2. ppid 실행 결과
+## 1. [Test 1] FCFS Test
 ```linux
-$ ppid
-My student ID is 2022086244
-My pid is 3
-My ppid is 2
-$ ppid
-My student ID is 2022086244
-My pid is 4
-My ppid is 2
-$ ppid
-My student ID is 2022086244
-My pid is 5
-My ppid is 2
-$ QEMU: Terminated
+init: starting sh
+$ test
+FCFS & MLFQ test start
+
+[Test 1] FCFS Queue Execution Order
+Process 4 is running
+Process 4 finished (total = 100000)
+Process 5 is running
+Process 5 finished (total = 100000)
+Process 6 is running
+Process 6 finished (total = 100000)
+Process 7 is running
+Process 7 finished (total = 100000)
+[Test 1] FCFS Test Finished
+
+nothing has been changed *FCFC->FCFS
+successfully changed to MLFQ mode! *FCFC->MLFQ
 ```
-kernel process의 pid가 2인 것을 고려하면 정상적으로 child process의 pid가 반환되는 것을 볼 수 있다.
+- 한 process가 일을 다 끝마치고 나서야 process간 switch가 일어나는 것을 볼 수 있다.
+- 이후 있을 test를 위한 mlfqmode로의 switch도 정상작동한다.
 
 ---
 
