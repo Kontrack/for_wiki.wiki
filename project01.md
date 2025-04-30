@@ -115,78 +115,16 @@ found:
 ```
 - proc.c의 allocproc() 함수에서 초기 process의 priority는 3, 나머지 변수들은 0으로 초기화되며 MLFQ mode에서 FCFS mode로 전환될 때는 yield를 제외한 모든 멤버변수가 -1로 초기화된다.
 
-sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체의 pointer이라는 것을 파악할 수 있었다.
-이후 더 자세히 알아보기 위해 myproc()이 있는 proc.c 파일로 들어가 코드를 확인했다.
-
-```c
-//proc.c
-⋯
-// Return the current struct proc *, or zero if none.
-struct proc*
-myproc(void)
-{
-  push_off();
-  struct cpu *c = mycpu();
-  struct proc *p = c->proc;
-  pop_off();
-  return p;
-}
-```
-myproc()은 역시 proc이라는 구조체 type에 대한 pointer를 반환하는 것을 볼 수 있었다.
-이후 해당 구조체 type에 대해 자세히 알아보기 위해 proc.h 헤더파일을 들여다봤다.
-
+### 2. MLFQ 구조체
 ```c
 //proc.h
 ⋯
-// Per-process state
-struct proc {
-  struct spinlock lock;
-
-  // p->lock must be held when using these:
-  enum procstate state;        // Process state
-  void *chan;                  // If non-zero, sleeping on chan
-  int killed;                  // If non-zero, have been killed
-  int xstate;                  // Exit status to be returned to parent's wait
-  int pid;                     // Process ID
-
-  // wait_lock must be held when using this:
-  struct proc *parent;         // Parent process
-
-  // these are private to the process, so p->lock need not be held.
-  uint64 kstack;               // Virtual address of kernel stack
-  uint64 sz;                   // Size of process memory (bytes)
-  pagetable_t pagetable;       // User page table
-  struct trapframe *trapframe; // data page for trampoline.S
-  struct context context;      // swtch() here to run process
-  struct file *ofile[NOFILE];  // Open files
-  struct inode *cwd;           // Current directory
-  char name[16];               // Process name (debugging)
+struct mlfq {
+  struct proc* procs[NPROC];   // 현재 레벨에 들어있는 프로세스 배열
 };
 ```
-이를 통해 proc의 구조체 안에는 proc * type의 부모 process에 대한 구조체 pointer와 int type의 pid라는 멤버변수가 있는 것을 확인하였고, getppid()를 구현하기 위해 이 둘을 활용하게 되었다.
-
-이를 바탕으로 구현한 getppid()함수는 다음과 같다.
-```c
-int getppid(void) {
-    struct proc* p = myproc();
-    struct proc* pp = p->parent;
-    return pp->pid;
-}
-```
-myproc() 호출을 통해 해당 프로세스에 대한 구조체 pointer를 가져와 ->를 통해 부모 프로세스의 구조체 pointer까지 가져와서 ->를 통해 해당 process의 pid까지 반환하도록 코드를 작성하였다.
-
-### 2. system call 추가
-
-#### 1. ./kernel/my_syscall.c 생성 및 해당 파일 안에 getppid()함수 정의
-```c
-//my_syscall.c
-⋯
-int getppid(void) {
-    struct proc* p = myproc();
-    struct proc* pp = p->parent;
-    return pp->pid;
-}
-```
+- 사실 구조체 멤버변수에 PCB 포인터 배열 하나만 들어갈 것이라면 굳이 구조체를 선언하지 않고 그냥 해당 변수타입에 대한 배열으로 선언해도 되지만 추후 확장성을 위해 mlfq라는 하나의 레벨에 해당하는 queue를 나타내는 구조체로 선언하였다.
+- proc.c에서 struct mlfq mlfq[3]; 를 선언해 3개의 level에 대한 queue를 생성하였다.
 
 #### 2. Makefile에 my_syscall.o 추가
 ```c
