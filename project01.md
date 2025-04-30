@@ -22,22 +22,18 @@
 - scheduler내에는 priority boosting을 위한 int globaltick 변수가 있다.
 
 ### 2. FCFS mode
-- default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 과정상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
+- default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 정책상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
 - timer interrupt의 영향을 받지 않고 한 번 수행한 일을 terminate 또는 자발적 yield/sleep 할 때 까지 처리한다.
+- 여기서 자발적 yield같은 경우는 pid가 더 낮은 process들에게 우선적으로 CPU 점유 기회를 주도록 설계하였다. 이에 따라 자신이 가장 낮은 pid를 가지는데 자발적 yield를 하면 다시 자신이 그 기회를 잡게 된다.
 
-```makefile
-OBJS = \
-  ... \
-  ex_syscall.o
-```
-
-### 3. defs.h에 함수 선언 추가
-- **파일:** `defs.h`
-
-```c
-int getppid(void);
-uint64 sys_getppid(void);
-```
+### 3. MLFQ mode
+- user가 mlfqmode()를 호출하여 FCFS=0이 되었을 경우 해당 스케줄러로 동작한다.
+- 총 3단계로 구성된 multilevel queue를 가지며, L0, L1은 RR방식으로, L2는 priority scheduling 방식으로 동작한다.
+- 모든 process는 최초에 L0단계의 queue로 들어간다.
+- L0에서는 1tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L1으로 강등된다.
+- L1에서는 3tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L2으로 강등된다.
+- L2에서는 5tick의 time quantum이 주어지며 해당 기회 안에 일을 처리하지 못할 시 해당 process의 priority가 1감소한다. 이때 모든 process의 initial priority는 3이며 감소할 수 있는 priority의 최저는 0이다.
+- 매 50tick의 globaltick마다 모든 process의 level, tq, priority가 초기화된다.
 
 ### 4. Wrapper 함수 구현
 - **파일:** `my_syscall.c`
