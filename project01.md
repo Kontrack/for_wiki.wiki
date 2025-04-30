@@ -56,6 +56,7 @@
 <img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
 
 - MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 쉽게 눈으로 확인할 수 있도록 하였다.
+- **개인적 debugging을 위해 구현한 함수이기 때문에 제출 코드에서는 스케줄렁서 해당 print문을 주석처리하여 disable시켰다.**
 
 ---
 
@@ -730,7 +731,151 @@ successfully changed to FCFS mode! *MLFQ->FCFS
 - 처음에 모든 process가 정상적으로 L0으로 진입하였다.
 - 이후 자신의 tick을 모두 소진할 때마다 정상적으로 level이 내려가고 L2에서는 priority가 감소하는 것을 볼 수 있었다.
 -.globaltick%50 = 0이 되자 priority boosting이 정상적으로 일어나는 것을 볼 수 있었다.
+- 최종적 queue상태는 모체 process(pid 3)만 runnable로 남아있는 것을 볼 수 있었다.
 - 모든 작업을 마치고 MLFQ->FCFS mode전환 test를 하기 위한 mode switching도 정상적으로 동작하였다.
+
+## 3. [Test 3] FCFS Test after mode switching
+```linux
+[Test 3] FCFS Queue Execution Order
+Process 12 is running
+Process 12 finished (total = 20000)
+Process 13 is running
+Process 13 finished (total = 20000)
+Process 14 is running
+Process 14 finished (total = 20000)
+Process 15 is running
+Process 15 finished (total = 20000)
+[Test 3] FCFS Test Finished
+successfully changed to MLFQ mode! *FCFS->MLFQ
+```
+- mode switching 후에도 FCFS 스케줄러는 정상적으로 작동하였다.
+
+## 4. [Test 4] voluntarilly yield/sleep & getlev
+```linux
+⋯
+=== MLFQ Queue List ===
+Global tick: 21
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    18 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    17 | RUNNABLE   |        3 |   0 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+pid 17 yield
+level of process 17 before yield is 1
+
+=== MLFQ Queue List ===
+Global tick: 22
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    18 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
+|    17 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+=== MLFQ Queue List ===
+Global tick: 41
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    18 | RUNNABLE   |        3 |   0 |
+|    16 | RUNNABLE   |        3 |   1 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+pid 16 sleep
+level of process 16 before sleep is 1
+
+=== MLFQ Queue List ===
+Global tick: 42
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    18 | RUNNABLE   |        3 |   0 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+```
+- pid 17이 자발적 yield를 하자 priority, tq가 초기화되고 다시 L0에 들어가 스케줄링 대상이 되는 것을 확인할 수 있었다. 이때 yield 전의 level을 getlev system call로 출력해보았을때도 1로 정상적으로 출력되었다.
+- pid 16이 sleep에 들어갔을 때도 정상적으로 PCB가 초기화되고 L0으로 들어가는 것을 볼 수 있었다.
 
 ---
 
