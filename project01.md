@@ -253,37 +253,6 @@ priority_boosting(void)
 - fcfsmode를 호출하면 FCFS라는 flag를 1로 전환하면서 모든 프로세스의 레벨, 우선순위, tq를 초기화하였다.
 - mldqmode를 호출하면 FCFS라는 flag를 0으로 전환하면서 globaltick을 0으로 초기화하였다.
 
-### 6. scheduler
-```c
-//proc.c
-⋯
-void
-scheduler(void)
-{
-  struct proc* p;
-  struct proc* target;
-  struct cpu* c = mycpu();
-  c->proc = 0;
-  globaltick = 0;
-  int lastpid = -1;
-
-  for (;;) {
-    intr_on(); // IO 인터럽트 허용
-
-    if (FCFS) { //fcfd mode
-⋯
-    }
-    else {
-      // mlfq mode
-⋯
-    }
-⋯
-```
-- mlfq의 in / out을 위해 해당 함수를 구현했다.
-- enqueue는 해당 process의 level의 queue에서 0인 값을 찾아 대상을 진입시킨다.
-- dequeue는 해당 process의 level의 queue에서 해당 process를 찾아 그 pointer값을 0으로 초기화시킨다.
-- 여기서 주의해야할 점은 명칭은 queue라고 표현했지만 실제로는 자료구조의 queue방식으로 FIFO하게 process들이 관리되지는 않는다는 것이다. 정확한 자료구조를 따지자면 array방식이며 빈공간(0)을 찾으면 중간이라도 들어갈 수 있고, 반대로 중간의 어떠한 process도 다시 0으로 해당 위치의 값을 바꾸며 나갈 수 있다.
-
 ### 5. mlfq_enqueue / mlfq_dequeue
 ```c
 //proc.c
@@ -313,6 +282,79 @@ mlfq_dequeue(struct proc* p)
 }
 ⋯
 ```
+- mlfq의 in / out을 위해 해당 함수를 구현했다.
+- enqueue는 해당 process의 level의 queue에서 0인 값을 찾아 대상을 진입시킨다.
+- dequeue는 해당 process의 level의 queue에서 해당 process를 찾아 그 pointer값을 0으로 초기화시킨다.
+- 여기서 주의해야할 점은 명칭은 queue라고 표현했지만 실제로는 자료구조의 queue방식으로 FIFO하게 process들이 관리되지는 않는다는 것이다. 정확한 자료구조를 따지자면 array방식이며 빈공간(0)을 찾으면 중간이라도 들어갈 수 있고, 반대로 중간의 어떠한 process도 다시 0으로 해당 위치의 값을 바꾸며 나갈 수 있다.
+
+### 6. scheduler
+```c
+//proc.c
+⋯
+void
+scheduler(void)
+{
+  struct proc* p;
+  struct proc* target;
+  struct cpu* c = mycpu();
+  c->proc = 0;
+  globaltick = 0;
+  int lastpid = -1;
+
+  for (;;) {
+    intr_on(); // IO 인터럽트 허용
+
+    if (FCFS) { //fcfd mode
+⋯
+    }
+    else {
+      // mlfq mode
+⋯
+    }
+⋯
+```
+- 기본적으로 scheduler는 for (;;)라는 가장 큰 outer loop을 돌며 다음 실행할 process를 찾는다.
+- 다음 process를 찾을 때 if(FCFS)문에 의해 어떤 방식으로 스케줄링할 것인지를 먼저 정하고 스케줄링에 진입한다.
+
+#### 1. FCFS
+```c
+//proc.c
+⋯
+      struct proc* fcfs_proc = 0;
+
+      // 가장 먼저 실행할 프로세스를 찾는다 (PID 가장 낮은 RUNNABLE)
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if (fcfs_proc == 0 || p->pid < fcfs_proc->pid) {
+            if (fcfs_proc != 0)
+              release(&fcfs_proc->lock);
+            fcfs_proc = p;
+          }
+          else {
+            release(&p->lock);
+          }
+        }
+        else {
+          release(&p->lock);
+        }
+      }
+⋯
+``` 
+- 진입하면 가장 먼저 process table을 돌며 가장 앞에 있는 runnable한 process를 fcfs_proc에 할당하고 이를 실행시킨다.
+
+```c
+//proc.c
+⋯
+      if (fcfs_proc) {
+        // 찾은 프로세스 실행
+        fcfs_proc->state = RUNNING;
+        c->proc = fcfs_proc;
+        swtch(&c->context, &fcfs_proc->context);
+⋯
+``` 
+- 실행할 process를 찾았다면 해당 process의 state를 RUNNING으로 변경하고 context switch를 진행한다.
+- ** timer interrupt의 영향을 받지 않는 이유? ** -> 
 
 ---
 
