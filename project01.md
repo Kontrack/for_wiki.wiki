@@ -354,7 +354,184 @@ scheduler(void)
 ⋯
 ``` 
 - 실행할 process를 찾았다면 해당 process의 state를 RUNNING으로 변경하고 context switch를 진행한다.
-- ** timer interrupt의 영향을 받지 않는 이유? ** -> 
+- **timer interrupt의 영향을 받지 않는 이유?** -> process가 1tick이 지나 다시 스케줄링 대상이 된다 하더라도, FCFS 스케줄러는 process의 table에서 pid가 낮은 순서부터 순차적으로 runnable process를 탐색할 것이기 때문에 자신이 가장 낮은 pid를 가진 runnable process였다면 결국 다시 자기 자신이 실행되게 된다.
+
+```c
+//proc.c
+⋯
+        if (!FCFS) {
+          // 복귀했더니 모드가 변했다
+          if (fcfs_proc->state == RUNNING) fcfs_proc->state = RUNNABLE;
+          if (fcfs_proc->state == ZOMBIE) freeproc(fcfs_proc);
+          c->proc = 0;
+          release(&fcfs_proc->lock);
+          globaltick = 0;
+          continue; // for(;;)로 다시 올라간다
+        }
+        // 프로세스 실행 끝나고 돌아옴
+        c->proc = 0;
+        release(&fcfs_proc->lock);
+⋯
+``` 
+- 이후 스케줄러로 복귀하였을 때 mode가 mlfq로 바뀌어있다면 state가 ZOMBIE일 경우 process의 메모리를 해제하고 globaltick을 0으로 초기화한 뒤 continue로 loop의 가장 위로 올라간다.
+
+#### 2. MLFQ
+```c
+//proc.c
+⋯
+      // mlfq 초기화
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < NPROC; j++) {
+          mlfq[i].procs[j] = 0;
+        }
+      }
+      for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state != UNUSED) {
+          p->level = 0;
+          p->tq = 0;
+          p->priority = 3;
+          mlfq_enqueue(p);
+
+          if (p->pid > lastpid)
+            lastpid = p->pid;
+        }
+        release(&p->lock);
+      }
+⋯
+``` 
+- 진입시 가장 먼저 모든 queue의 값을 0으로 초기화하고 process table을 돌며 모든 process들을 L0 queue에 enqueue한다.
+
+```c
+//proc.c
+⋯
+      for (;;) {
+        intr_on();
+
+        for (p = proc; p < &proc[NPROC]; p++) {
+          acquire(&p->lock);
+          if (p->state == RUNNABLE && p->pid > lastpid) {
+            p->level = 0;
+            p->priority = 3;
+            p->tq = 0;
+            mlfq_enqueue(p);
+
+            if (p->pid > lastpid)
+              lastpid = p->pid;
+          }
+          release(&p->lock);
+        }
+        target = 0;
+
+        // 레벨 순서대로 탐색
+        for (int lvl = 0; lvl < 3; lvl++) {
+          for (int i = 0; i < NPROC; i++) {
+            p = mlfq[lvl].procs[i];
+            if (p == 0)
+              continue;
+
+            acquire(&p->lock);
+            if (p->state == RUNNABLE) {
+              if (target == 0) {
+                target = p;
+              }
+              else if (lvl == 2) {
+                if (p->priority > target->priority)
+                  target = p;
+              }
+              else {
+                if (p->pid < target->pid)
+                  target = p;
+              }
+            }
+            release(&p->lock);
+          }
+          if (target)
+            break;
+        }
+⋯
+``` 
+- mlfq 내부적으로 for (;;)라는 outer loop를 무한으로 돌도록 설계해놓았다.
+- outer loop안에 진입하면 if (p->state == RUNNABLE && p->pid > lastpid)를 통해 lastpid보다 pid가 큰 process, 즉 새로 들어온 process들이 있다면 enqueue시켜준다. 가장 처음에 하게 되는 enqueue는 mode switch가 되기 전 queue 초기화라면 위 enqueue는 그 이후 들어온 process들에 대해서 이루어진다.
+- 이후 target이라는 PCB pointer를 0으로 초기화하고 target이 될 runnable process를 L0부터 순차적으로 찾는다. 만약 L2까지 가서 찾아야 하는 경우 priority가 더 큰 process가 선택되도록 조건문을 구성했다.
+
+```c
+//proc.c
+⋯
+        /* target 선택 이후 */
+        if (target) {
+          mlfq_print_queues();
+          acquire(&target->lock);
+          if (target->state == RUNNABLE) {
+            mlfq_dequeue(target);
+            c->proc = target;
+            target->state = RUNNING;
+            target->yield = 0;           // 실행 직전 초기화
+
+            swtch(&c->context, &target->context);
+⋯
+``` 
+- 만약 가용 process가 있다면 해당 proces를 실행시킨다는 의미에서 해당 process를 dequeue한다. 이후 state와 yield값을 초기화하고 context switch에 들어간다.
+
+```c
+//proc.c
+⋯
+            if (FCFS) {
+              // 돌아와보니 모드가 FCFS로 바뀌었으면
+              if (target->state == RUNNING) target->state = RUNNABLE;
+              if (target->state == ZOMBIE) {
+                mlfq_dequeue(target);
+                freeproc(target);
+              }
+              c->proc = 0;
+              release(&target->lock);
+              break; // for loop 최상단으로 올라가 다시 FCFS 방식으로 선택
+            }
+            c->proc = 0;
+⋯
+``` 
+- 프로세스가 스케줄러로 복귀하였을 때 mode가 FCFS로 바뀌어있다면 state가 ZOMBIE인 경우 dequeue 와 메모리 해제를 거치고 break를 통해 내부적 for(;;)문을 벗어나 가장 바깥쪽의 for(;;)문의 맨 위로 올라간다.
+
+```c
+//proc.c
+⋯
+            c->proc = 0;
+
+            if ((target->state == RUNNABLE || target->state == SLEEPING) && target->yield == 0) {
+              /* 자발적 yield/sleep → L0 로 */
+              target->level = 0;
+              target->priority = 3;
+              target->tq = 0;
+            }
+            else if (target->yield) {
+              target->tq++;
+              if (target->level == 0 && target->tq >= 1) {
+                target->level = 1; target->tq = 0;
+              }
+              else if (target->level == 1 && target->tq >= 3) {
+                target->level = 2; target->tq = 0;
+              }
+              else if (target->level == 2 && target->tq >= 5) {
+                if (target->priority > 0) target->priority--;
+                target->tq = 0;
+              }
+            }
+            else if (target->state == ZOMBIE) {
+              mlfq_dequeue(target);
+              freeproc(target);
+            }
+
+            if (target->state != UNUSED)
+              mlfq_enqueue(target);
+          }
+          release(&target->lock);
+⋯
+``` 
+- 만약 mode가 그대로 유지된다면 process의 강등/승격 등을 처리한다.
+- 자발적 yield/sleep의 경우에 L0으로 승격한다.
+- 비자발적 yield(else if (target->yield))의 경우에 해당 process의 tq를 증가시키고 level과 tq에 따라 process의 강등여부를 결정한다.
+- exit을 호출해 ZOMBIE가 된 process면 해당 process를 dequeue한다.
+- 모든 feedback 과정을 거친 process가 UNUSED하지 않다면 다시 스케줄링 대상으로 만들기 위해 enqueue한다.
 
 ---
 
