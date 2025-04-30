@@ -59,28 +59,6 @@
 
 ---
 
-### 1. 구현된 getppid() 사용
-- **파일:** `ppid.c`
-- 시스템 콜이 호출할 실제 작업을 수행하는 함수 정의
-
-```c
-//ppid.c
-#include "kernel/types.h"
-#include "kernel/stat.h"
-#include "user/user.h"
-
-int main() {
-    printf("My student ID is 2022086244\n");
-    printf("My pid is %d\n", getpid());
-    printf("My ppid is %d\n", getppid());
-    exit(0);
-}
-```
-
----
-
-
-
 # 2. Implement
 
 ---
