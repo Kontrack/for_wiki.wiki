@@ -249,8 +249,43 @@ priority_boosting(void)
 }
 ⋯
 ```
-- yield는 이미 proc.c에 구현이 되어있어 함수는 별도로 수정하지 않고 system call로 등록만 해주었다.
-- getlev와 setpriority는 proc.c에 먼저 함수를 구현하고 이후 별도로 system call로 등록하였다.
+- 기본적으로 모드 전환시 스케줄링 방지를 위해 전후로 interrupt를 꺼주었다.
+- fcfsmode를 호출하면 FCFS라는 flag를 1로 전환하면서 모든 프로세스의 레벨, 우선순위, tq를 초기화하였다.
+- mldqmode를 호출하면 FCFS라는 flag를 0으로 전환하면서 globaltick을 0으로 초기화하였다.
+
+### 5. mlfq_enqueue / mlfq_dequeue
+```c
+//proc.c
+⋯
+void
+mlfq_enqueue(struct proc* p)
+{
+  int level = p->level;
+  for (int i = 0; i < NPROC; i++) {
+    if (mlfq[level].procs[i] == 0) {
+      mlfq[level].procs[i] = p;
+      break;
+    }
+  }
+}
+
+void
+mlfq_dequeue(struct proc* p)
+{
+  int level = p->level;
+  for (int i = 0; i < NPROC; i++) {
+    if (mlfq[level].procs[i] == p) {
+      mlfq[level].procs[i] = 0;
+      break;
+    }
+  }
+}
+⋯
+```
+- mlfq의 in / out을 위해 해당 함수를 구현했다.
+- enqueue는 해당 process의 level의 queue에서 0인 값을 찾아 대상을 진입시킨다.
+- dequeue는 해당 process의 level의 queue에서 해당 process를 찾아 그 pointer값을 0으로 초기화시킨다.
+- 여기서 주의해야할 점은 명칭은 queue라고 표현했지만 실제로는 자료구조의 queue방식으로 FIFO하게 process들이 관리되지는 않는다는 것이다. 정확한 자료구조를 따지자면 array방식이며 빈공간(0)을 찾으면 중간이라도 들어갈 수 있고, 반대로 중간의 어떠한 process도 다시 0으로 해당 위치의 값을 바꾸며 나갈 수 있다.
 
 ---
 
