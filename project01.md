@@ -55,7 +55,7 @@
 ### 5. print queue list
 <img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
 
-- MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 눈으로 확인할 수 있도록 하였다.
+- MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 쉽게 눈으로 확인할 수 있도록 하였다.
 
 ---
 
@@ -85,18 +85,60 @@ int main() {
 
 ---
 
-### 1. getppid() 구현
-- ./kernel 내부의 sysproc.c, proc.c, proc.h를 참고하여 해당 함수를 작성할 수 있었다.
+### 1. PCB 구조체 멤버변수 추가
+- MLFQ에서 feedback을 받고 process의 queue간 이동, 상태 변경 등을 처리하기 위해 proc 구조체에 tq, yield, priority, level이라는 멤버변수 4개를 새로 추가했다.
+- proc.c의 allocproc() 함수에서 초기 process의 priority는 3, 나머지 변수들은 0으로 초기화되며 MLFQ mode에서 FCFS mode로 전환될 때는 yield를 제외한 모든 멤버변수가 -1로 초기화된다.
 
 ```c
-//sysproc.c
+//proc.c
 ⋯
-uint64
-sys_getpid(void)
+static struct proc*
+allocproc(void)
 {
-  return myproc()->pid;
-}
+  struct proc *p;
+
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state == UNUSED) {
+      goto found;
+    } else {
+      release(&p->lock);
+    }
+  }
+  return 0;
+
+found:
+  p->pid = allocpid();
+  p->state = USED;
+
+  // MLFQ 관련 필드 초기화
+  p->level = 0;        // L0에 배치
+  p->tq = 0;           // CPU 점유 tick 횟수 0
+  p->priority = 3;     // L2 priority는 3부터 시작
+  p->yield = 0;        // yield flag 초기화
+⋯
 ```
+
+```c
+//proc.h
+⋯
+struct proc {
+  struct spinlock lock;
+
+  // p->lock must be held when using these:
+  enum procstate state;        // Process state
+  void *chan;                  // If non-zero, sleeping on chan
+  int killed;                  // If non-zero, have been killed
+  int xstate;                  // Exit status to be returned to parent's wait
+  int pid;                     // Process ID
+
+  int tq;                      // tick for calculating time quantum in MLFQ
+  int yield;                   // yield t/f
+  int priority;	               // integer 0~10, default = 0
+  int level;                   // queue level in MLFQ
+⋯
+```
+
 sys_getpid()에서 myproc()을 호출하여 이 리턴값의 ->pid로 변수 값을 불러내는 것을 보고 myproc()의 반환값이  process와 관련된 구조체의 pointer이라는 것을 파악할 수 있었다.
 이후 더 자세히 알아보기 위해 myproc()이 있는 proc.c 파일로 들어가 코드를 확인했다.
 
