@@ -56,7 +56,7 @@
 <img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
 
 - MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 쉽게 눈으로 확인할 수 있도록 하였다.
-- **개인적 debugging을 위해 구현한 함수이기 때문에 제출 코드에서는 스케줄렁서 해당 print문을 주석처리하여 disable시켰다.**
+- **개인적 debugging을 위해 구현한 함수이기 때문에 제출 코드에서는 스케줄러에서 해당 print문을 주석처리하여 disable시켰다.**
 
 ---
 
