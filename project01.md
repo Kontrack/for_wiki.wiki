@@ -15,10 +15,11 @@
 ---
 
 ![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
-### 1. 함수 정의
-- **파일:** `ex_syscall.c`
-- system call이 호출할 실제 작업을 수행하는 함수 정의
-
+### 1. scheduler
+- **파일:** `proc.c`
+- proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
+- proc.c 내에는 scheduler mode switching을 위한 전역변수인 int FCFS가 있으며 FCFS=1이면 FCFS mode인 것이고 0이면 MLFQ mode인 것이다. 시작시 1로 초기화한다.
+- scheduler내에는 priority boosting을 위한 int globaltick 변수가 있다.
 ```c
 int getppid(void) {
     // 원하는 작업 수행
