@@ -946,20 +946,5 @@ Global tick: 189
 ---
 
 # 4. Troubleshooting
-## 1. panic: release / panic: acquire
-- panic: release는 일반적으로 이미 해제된 락을 또 해제하려 하거나,
-잘못된 락 주소를 release할 때 발생한다고 알려져 있다.
-
-하지만 내 경우엔 어디에서도 같은 락을 두 번 release한 적이 없었고,
-락 순서도 정석대로 맞춰뒀기 때문에 원인을 쉽게 찾을 수 없었다.
-
-그러다가 이 문제는 MLFQ에서는 발생하지 않고, MoQ를 실행했을 때에만 나타난다는 걸 발견했다.
-그래서 MoQ 쪽 코드를 집중적으로 들여다보았고, 결국 원인을 찾았다.
-
-MoQ에서는 context switch가 일어나기 전에 ptable에 대한 락을 걸지 않고 진행되고 있었다.
-context switch 직전에는 현재 프로세스의 상태를 저장하고, 다음 프로세스의 상태를 로딩하는 작업이 이뤄지는데,
-이 과정은 모두 PCB(proc table)에 직접 접근하는 작업이다.
-
-그런데 여기서 락을 걸지 않으면,
-다른 CPU나 인터럽트가 동시에 접근해버릴 수 있어서 락 순서가 꼬이거나, unlock되지 않은 락을 release하는 상황이 생길 수 있다.
-이게 바로 panic: release로 이어진 것이다.
+## 1. panic: acquire
+- 처음 스케줄러 코드를 수정하고 make qemu로 실행해보았을 때 panic: acquire가 발생했다. 이건 이미 락을 잡고 있는 상태에서 다시 acquire를 시도했거나, 락이 초기화되지 않았거나 손상된 상태에서 잡으려고 할 때 발생한다. 알고보니 내가 release되지 않은 lock을 잡으려 했기 때문에 이런 상황이 발생했다. release문을 조건문 안에 넣어 처리했기 때문에 일부 process에서는 해당 조건을 만족하지 못해 release문을 거치지 못한채 다시 lock을 acquire하려 했던 것이다. 이에 모든 process에서 한번 잡은 lock은 다시 해제할 수 있도록 코드를 수정해주었다.
