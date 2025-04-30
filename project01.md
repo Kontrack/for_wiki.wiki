@@ -730,7 +730,7 @@ successfully changed to FCFS mode! *MLFQ->FCFS
 - 확실히 process의 작업 종료 순서가 불규칙해졌다.
 - 처음에 모든 process가 정상적으로 L0으로 진입하였다.
 - 이후 자신의 tick을 모두 소진할 때마다 정상적으로 level이 내려가고 L2에서는 priority가 감소하는 것을 볼 수 있었다.
--.globaltick%50 = 0이 되자 priority boosting이 정상적으로 일어나는 것을 볼 수 있었다.
+- globaltick%50 = 0이 되자 priority boosting이 정상적으로 일어나는 것을 볼 수 있었다.
 - 최종적 queue상태는 모체 process(pid 3)만 runnable로 남아있는 것을 볼 수 있었다.
 - 모든 작업을 마치고 MLFQ->FCFS mode전환 test를 하기 위한 mode switching도 정상적으로 동작하였다.
 
@@ -876,6 +876,72 @@ Global tick: 42
 ```
 - pid 17이 자발적 yield를 하자 priority, tq가 초기화되고 다시 L0에 들어가 스케줄링 대상이 되는 것을 확인할 수 있었다. 이때 yield 전의 level을 getlev system call로 출력해보았을때도 1로 정상적으로 출력되었다.
 - pid 16이 sleep에 들어갔을 때도 정상적으로 PCB가 초기화되고 L0으로 들어가는 것을 볼 수 있었다.
+
+## 5. [Test 5] setpriority
+```linux
+⋯
+=== MLFQ Queue List ===
+Global tick: 188
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    20 | RUNNABLE   |        0 |   1 |
+|    21 | RUNNABLE   |        2 |   0 |
+|    22 | RUNNABLE   |        0 |   0 |
+|    23 | RUNNABLE   |        3 |   2 |
++-------+------------+----------+-----+
+
+pid 23 priority changed to 3
+
+=== MLFQ Queue List ===
+Global tick: 189
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    20 | RUNNABLE   |        0 |   1 |
+|    21 | RUNNABLE   |        2 |   0 |
+|    22 | RUNNABLE   |        0 |   0 |
+|    23 | RUNNABLE   |        3 |   3 |
++-------+------------+----------+-----+
+⋯
+```
+- pid 23의 priority가 setpriority 이후 정상적으로 3으로 변경된 것을 확인하였다.
 
 ---
 
