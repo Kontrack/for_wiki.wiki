@@ -4,18 +4,17 @@
 - user level에서 스케줄러의 모드 전환 또는 PCB의 필드 접근을 위한 getter와 setter를 system call로 구현한다.
 <img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
 
-![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
-
 <img width="254" alt="image" src="https://github.com/user-attachments/assets/e7d0d676-9995-43fc-853c-6708124d1009" />
 
 <img width="244" alt="image" src="https://github.com/user-attachments/assets/0f4324e8-d1c4-472e-93b8-e84041ed2fea" />
 
 
 # 1. Design
-## system call 추가하기
+## Overall structure
 
 ---
 
+![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
 ### 1. 함수 정의
 - **파일:** `ex_syscall.c`
 - system call이 호출할 실제 작업을 수행하는 함수 정의
