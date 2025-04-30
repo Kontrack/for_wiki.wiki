@@ -39,6 +39,7 @@
 
 - trap.c에서 매 100ms마다 tick을 올려주며 yield를 통해 timer interrupt를 발생시키는 것을 확인했다.
 - 이에 자발적 yield와 비자발적 yield(time out)을 구분짓기 위해 trap.c의 timer interrupt가 구현되어있는 부분에 PCB구조체의 yield라는 멤버변수 값을 1로 만들어주도록 코드를 수정하였다. PCB의 yield가 1이면 trap에서 yield를 호출한 것이므로 비자발적 yield이고 0이면 그 반대이다.
+- 이후 time out에 의한 yield 발생시만 해당 PCB의 tq를 1증가시켰다.
 
 ```c
 //trap.c
