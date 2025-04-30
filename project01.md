@@ -36,14 +36,19 @@
 
 ### 4. timer interrrupt
 <img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
-- **파일:** `my_syscall.c`
-- 사용자와 커널을 연결하는 wrapper 정의
+
+- trap.c에서 매 100ms마다 tick을 올려주며 yield를 통해 timer interrupt를 발생시키는 것을 확인했다.
+- 이에 자발적 yield와 비자발적 yield(time out)을 구분짓기 위해 trap.c의 timer interrupt가 구현되어있는 부분에 PCB구조체의 yield라는 멤버변수 값을 1로 만들어주도록 코드를 수정하였다. PCB의 yield가 1이면 trap에서 yield를 호출한 것이므로 비자발적 yield이고 0이면 그 반대이다.
 
 ```c
-uint64
-sys_getppid(void) {
-    return getppid();
-}
+//trap.c
+⋯
+  // give up the CPU if this is a timer interrupt.
+  if (which_dev == 2) {
+    p->yield = 1;
+    yield();
+  }
+⋯
 ```
 
 ### 5. Wrapper를 시스템 콜로 등록
