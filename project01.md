@@ -126,113 +126,133 @@ struct mlfq {
 - 사실 구조체 멤버변수에 PCB 포인터 배열 하나만 들어갈 것이라면 굳이 구조체를 선언하지 않고 그냥 해당 변수타입에 대한 배열으로 선언해도 되지만 추후 확장성을 위해 mlfq라는 하나의 레벨에 해당하는 queue를 나타내는 구조체로 선언하였다.
 - proc.c에서 struct mlfq mlfq[3]; 를 선언해 3개의 level에 대한 queue를 생성하였다.
 
-#### 2. Makefile에 my_syscall.o 추가
+### 3. yield / getlev / setpriority
 ```c
-//Makefile
+//proc.c
 ⋯
-OBJS = \
-  $K/entry.o \
-  $K/start.o \
-  $K/console.o \
-  $K/printf.o \
-⋯
-  $K/plic.o \
-  $K/virtio_disk.o \
-  $K/my_syscall.o
-```
-
-#### 3. defs.h에 getppid()함수 선언
-```c
-//defs.h
-⋯
-// virtio_disk.c
-void            virtio_disk_init(void);
-void            virtio_disk_rw(struct buf *, int);
-void            virtio_disk_intr(void);
-
-// my_syscall.c
-int            getppid(void);
-```
-
-#### 4. my_syscall.c에 Wrapper 함수 정의
-```c
-//my_syscall.c
-⋯
-int sys_getppid(void){
- return getppid();
+void
+yield(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->state = RUNNABLE;
+  sched();
+  release(&p->lock);
 }
-```
+⋯
+int
+getlev(void)
+{
+  return myproc()->level;
+}
 
-#### 5. syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
-```c
-//syscall.h
-⋯
-#define SYS_link   19
-#define SYS_mkdir  20
-#define SYS_close  21
-#define SYS_getppid  22
-```
-```c
-//syscall.c
-⋯
-extern uint64 sys_close(void);
-extern uint64 sys_getppid(void);
-⋯
-[SYS_close]   sys_close,
-[SYS_getppid]   sys_getppid,
-```
+int
+setpriority(int pid, int priority)
+{
+  if (priority < 0 || priority > 3)
+    return -2;
 
-#### 6. user.h에 사용자 함수 선언
-```c
-//user.h
-⋯
-int sleep(int);
-int uptime(void);
-int getppid(void);
-```
+  struct proc* p;
 
-#### 7. getppid()를 usys.pl에 엔트리
-```c
-//usys.pl
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);  // 각 프로세스별 락을 획득한다
+
+    if (p->pid == pid) { // pid가 일치하는 프로세스를 찾은 경우
+      p->priority = priority; // priority 값을 수정한다
+      release(&p->lock); // 락을 해제하고
+      return 0; // 성공적으로 설정했음을 반환
+    }
+
+    release(&p->lock); // 일치하지 않더라도 락은 항상 해제해야 한다
+  }
+
+  return -1; // 일치하는 pid를 찾지 못한 경우
+}
 ⋯
-entry("sleep");
-entry("uptime");
-entry("getppid");
 ```
+- yield는 이미 proc.c에 구현이 되어있어 함수는 별도로 수정하지 않고 system call로 등록만 해주었다.
+- getlev와 setpriority는 proc.c에 먼저 함수를 구현하고 이후 별도로 system call로 등록하였다.
+
+### 4. fcfsmode / mlfqmode
+```c
+//proc.c
+⋯
+int
+fcfsmode(void)
+{
+  intr_off();           // 스케줄링 방지
+
+  if (FCFS) {
+    // 이미 FCFS 모드
+    intr_on();
+    return -1;
+  }
+
+  // MLFQ -> FCFS 전환
+  FCFS = !FCFS;
+
+  // global tick 초기화
+  globaltick = 0;
+
+  // 모든 프로세스의 레벨, 우선순위, tq 초기화
+  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state != UNUSED) {
+      p->level = -1;
+      p->priority = -1;
+      p->tq = -1;
+    }
+    release(&p->lock);
+  }
+
+  intr_on();
+  return 0;
+}
+
+int
+mlfqmode(void)
+{
+  intr_off();           // 스케줄링 방지
+
+  if (!FCFS) {
+    // 이미 MLFQ 모드
+    intr_on();
+    return -1;
+  }
+
+  // global tick 초기화
+  globaltick = 0;
+
+  // FCFS -> MLFQ 전환
+  FCFS = !FCFS;
+
+  intr_on();
+  return 0;
+}
+
+void
+priority_boosting(void)
+{
+  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state != UNUSED) {
+      mlfq_dequeue(p);
+
+      p->level = 0;
+      p->priority = 3;
+      p->tq = 0;
+      p->yield = 0;
+      mlfq_enqueue(p);
+    }
+    release(&p->lock);
+  }
+}
+⋯
+```
+- yield는 이미 proc.c에 구현이 되어있어 함수는 별도로 수정하지 않고 system call로 등록만 해주었다.
+- getlev와 setpriority는 proc.c에 먼저 함수를 구현하고 이후 별도로 system call로 등록하였다.
 
 ---
-
-### 3. user program 작성
-#### 1. ./user/ppid.c 생성 및 getppid() 사용하여 부모 process의 pid 반환하도록 main함수 작성
-```c
-//ppid.c
-#include "kernel/types.h"
-#include "user/user.h"
-
-int main() {
-    printf("My student ID is 2022086244\n");
-    printf("My pid is %d\n", getpid());
-    printf("My ppid is %d\n", getppid());
-    exit(0);
-}
-```
-
-#### 2. Makefile 수정
-```c
-//Makefile
-⋯
-UPROGS=\
-	$U/_cat\
-	$U/_echo\
-	$U/_forktest\
-⋯
-	$U/_zombie\
-	$U/_ppid\
-```
-
----
-
-
 
 # 3. Result
 ## 1. make
