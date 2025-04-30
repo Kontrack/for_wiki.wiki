@@ -2,7 +2,6 @@
 **목표** 
 - XV6안에서 FCFS와 MLFQ 기반의 scheduler를 구현한다.
 - user level에서 스케줄러의 모드 전환 또는 PCB의 필드 접근을 위한 getter와 setter를 system call로 구현한다.
-<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
 
 <img width="254" alt="image" src="https://github.com/user-attachments/assets/e7d0d676-9995-43fc-853c-6708124d1009" />
 
@@ -35,7 +34,8 @@
 - L2에서는 5tick의 time quantum이 주어지며 해당 기회 안에 일을 처리하지 못할 시 해당 process의 priority가 1감소한다. 이때 모든 process의 initial priority는 3이며 감소할 수 있는 priority의 최저는 0이다.
 - 매 50tick의 globaltick마다 모든 process의 level, tq, priority가 초기화된다.
 
-### 4. Wrapper 함수 구현
+### 4. timer interrrupt
+<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
 - **파일:** `my_syscall.c`
 - 사용자와 커널을 연결하는 wrapper 정의
 
