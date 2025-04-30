@@ -946,18 +946,20 @@ Global tick: 189
 ---
 
 # 4. Troubleshooting
-## 1. 빌드 오류
+## 1. panic: release / panic: acquire
+- panic: release는 일반적으로 이미 해제된 락을 또 해제하려 하거나,
+잘못된 락 주소를 release할 때 발생한다고 알려져 있다.
 
-처음 파일을 빌드할 때 make qemu가 아닌 make명령어만을 사용해서 해당 파일들이 제대로 빌드되지 않았고 적절한 실행 환경이 갖춰지지 않아 ppid라는 명령어를 입력해도 계속 command not found라는 오류가 발생했다.
-```linux
-kontrack@DESKTOP-BJ4BPMI:~/assignment-2022086244$ ppid
-Command 'ppid' not found, did you mean:
-  command 'ppit' from deb libconfig-pit-perl (0.04-3)
-  command 'ppic' from deb pineapple-pictures (0.7.0-1)
-  command 'pppd' from deb ppp (2.4.9-1+1.1ubuntu1)
-  command 'ppmd' from deb python3-ppmd (0.3.3-4build1)
-  command 'ppdi' from deb cups-ppdc (2.4.7-1.2ubuntu7.3)
-  command 'ppdi' from deb libppd-utils (2:2.0.0-0ubuntu4.1)
-Try: sudo apt install <deb name>
-```
-빌드를 위해 make이 아닌 make qemu를 사용해야 한다는 것을 깨달았고 이후 수정된 명령어로 입력한 결과 정상적으로 실행되는 것을 확인할 수 있었다.
+하지만 내 경우엔 어디에서도 같은 락을 두 번 release한 적이 없었고,
+락 순서도 정석대로 맞춰뒀기 때문에 원인을 쉽게 찾을 수 없었다.
+
+그러다가 이 문제는 MLFQ에서는 발생하지 않고, MoQ를 실행했을 때에만 나타난다는 걸 발견했다.
+그래서 MoQ 쪽 코드를 집중적으로 들여다보았고, 결국 원인을 찾았다.
+
+MoQ에서는 context switch가 일어나기 전에 ptable에 대한 락을 걸지 않고 진행되고 있었다.
+context switch 직전에는 현재 프로세스의 상태를 저장하고, 다음 프로세스의 상태를 로딩하는 작업이 이뤄지는데,
+이 과정은 모두 PCB(proc table)에 직접 접근하는 작업이다.
+
+그런데 여기서 락을 걸지 않으면,
+다른 CPU나 인터럽트가 동시에 접근해버릴 수 있어서 락 순서가 꼬이거나, unlock되지 않은 락을 release하는 상황이 생길 수 있다.
+이게 바로 panic: release로 이어진 것이다.
