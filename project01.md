@@ -52,59 +52,10 @@
 ⋯
 ```
 
-### 5. Wrapper를 시스템 콜로 등록
-- **파일:** `syscall.h`
+### 5. print queue list
+<img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
 
-```c
-#define SYS_getppid 22  // 적절한 숫자로 지정
-```
-
-- **파일:** `syscall.c`
-
-```c
-extern uint64 sys_getppid(void);
-
-static uint64 (*syscalls[])(void) = {
-  ...
-  [SYS_getppid] sys_getppid,
-};
-```
-
-### 6. 사용자 함수 선언 추가
-- **파일:** `user.h`
-
-```c
-int getppid(void);
-```
-
-### 7. getppid()를 usys.pl에 엔트리
-- **파일:** `usys.pl`
-
-```assembly
-entry("getppid");
-```
-
----
-
-## 전체 흐름 요약
-
-```
-ex_syscall.c에 실제 함수 정의
-↓
-Makefile에 ex_syscall.o 추가
-↓
-defs.h에 함수 선언
-↓
-my_syscall.c에 Wrapper 함수 정의
-↓
-syscall.h, syscall.c에 시스템 콜 번호와 Wrapper 등록
-↓
-user.h에 사용자 함수 선언
-↓
-usys.pl에 entry 추가
-```
-
-## user program 만들기
+- MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 눈으로 확인할 수 있도록 하였다.
 
 ---
 
