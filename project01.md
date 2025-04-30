@@ -2,7 +2,7 @@
 **목표** 
 - XV6안에서 getppid() system call을 구현한다.
 - 현재 process의 parent process에 대한 pid를 반환해주는 프로그램을 해당 system call을 호출하여 작성한다.
-<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />
+<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
 ![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
 
 
