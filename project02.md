@@ -67,11 +67,12 @@ KERNBASE -->  +----------------------------------------+
 ```
 각 스레드는 독립적인 실행을 위해 자신만의 스택 영역을 가지며, 이는 guard page로 보호된다. 메인 스레드는 기존의 스택 영역을 사용하고, 추가로 생성되는 스레드들은 각각 PAGESIZE 크기의 새로운 스택 영역을 할당받는다. text, data, heap 영역은 모든 스레드가 공유하여 사용하며, 이를 통해 효율적인 메모리 관리와 스레드 간 통신이 가능해진다. 각 스레드의 스택은 스택 오버플로우를 방지하기 위해 guard page로 분리되어 있으며, 이는 스레드 간의 스택 침범을 막아준다.
 
-### 1. scheduler
-- **파일:** `proc.c`
-- proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
-- proc.c 내에는 scheduler mode switching을 위한 전역변수인 int FCFS가 있으며 FCFS=1이면 FCFS mode인 것이고 0이면 MLFQ mode인 것이다. 시작시 1로 초기화한다.
-- scheduler내에는 priority boosting을 위한 int globaltick 변수가 있다.
+### 1. thread 구조
+- **파일**: proc.h, proc.c
+- 프로세스 구조체(struct proc)에 스레드 관련 필드를 추가하여 구현하였다.
+- is_thread: 해당 프로세스가 스레드인지 표시
+- userStack: 스레드의 사용자 스택 주소를 저장
+- 스레드는 부모 프로세스의 자원을 공유하므로 pagetable, sz 등을 공유하도록 설계하였다.
 
 ### 2. FCFS mode
 - default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 정책상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
