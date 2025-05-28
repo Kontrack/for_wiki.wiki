@@ -157,10 +157,11 @@ int clone(void(*fcn)(void*, void*), void* arg1, void* arg2, void* stack) {
 ⋯
 ```
 
-```
+1. 현재 실행 중인 프로세스 가져오기
+```c
 struct proc* p = myproc();
 ```
-현재 실행 중인 프로세스(= thread의 부모)를 가져옵니다.
+- 현재 실행 중인 프로세스(= thread의 부모)를 가져옵니다.
 
 c
 복사
