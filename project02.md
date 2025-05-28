@@ -161,68 +161,56 @@ int clone(void(*fcn)(void*, void*), void* arg1, void* arg2, void* stack) {
 ```c
 struct proc* p = myproc();
 ```
-- 현재 실행 중인 프로세스(= thread의 부모)를 가져옵니다.
+- 현재 실행 중인 프로세스(= thread의 부모)를 가져옴
 
-c
-복사
-편집
+2. 새로운 프로세스 구조체 할당
+```c
 struct proc* np;
 if ((np = allocproc()) == 0) return -1;
-새로운 프로세스를 할당합니다. np는 thread가 됩니다.
+```
+- allocproc()을 통해 새로운 proc 구조체를 할당
+- 실패 시 -1 반환
 
-실패 시 -1 반환
-
-🧵 Thread 전용 정보 설정
-c
-복사
-편집
+3. Thread 전용 정보 설정
+```c
 np->userStack = stack;
 np->is_thread = 1;
-이 thread가 사용할 user stack 포인터를 저장합니다.
+```
+- 이 thread가 사용할 user stack 포인터를 저장
+- is_thread == 1로 설정하여 일반 프로세스와 구분
 
-is_thread == 1로 설정하여 일반 프로세스와 구분
-
-👪 부모 프로세스 지정 및 크기 공유
-c
-복사
-편집
+4. 부모 프로세스 지정 및 크기 공유
+```c
 acquire(&wait_lock);
 np->parent = p;
 np->sz = p->sz;
 release(&wait_lock);
-부모 프로세스를 p로 설정합니다.
+```
+- 부모 프로세스를 p(현재 프로세스)로 설정
+- sz는 프로세스 전체 가상 주소 크기 → 모든 thread가 공유해야 하므로 복사
 
-sz는 프로세스 전체 가상 주소 크기 → 모든 thread가 공유해야 하므로 복사
-
-🔁 페이지 테이블 공유
-c
-복사
-편집
+5. 페이지 테이블 공유
+```c
 np->pagetable = p->pagetable;
-주소 공간을 공유하는 핵심 부분입니다.
+```
+- 모든 thread가 같은 memory layout (text, data, heap)을 보게 됨
 
-모든 thread가 같은 memory layout (text, data, heap)을 보게 됨
-
-🧠 Trapframe 설정 (user → kernel context)
-c
-복사
-편집
+6. Trapframe 설정 (user → kernel context)
+```c
 np->trapframe->sp = (uint64)stack + PGSIZE;
 np->trapframe->epc = (uint64)fcn;
 np->trapframe->a0 = (uint64)arg1;
 np->trapframe->a1 = (uint64)arg2;
-sp: user stack의 top부터 시작 (상향 성장 모델)
+```
+- sp: user stack의 top부터 시작
+- epc: thread의 진입점 함수 (fcn) 주소
+- a0, a1: 해당 함수에 전달될 두 개의 인자
 
-epc: thread의 진입점 함수 (fcn) 주소
-
-a0, a1: 해당 함수에 전달될 두 개의 인자 → RISC-V ABI 기반 (a0, a1 사용)
-
-🏃 스케줄러 준비
-c
-복사
-편집
+7. 스케줄러 준비
+```c
 np->state = RUNNABLE;
-해당 스레드를 RUNNABLE 상태로 설정해 다음 스케줄링에서 선택될 수 있도록 함
+```
+- 해당 스레드를 RUNNABLE 상태로 설정해 다음 스케줄링에서 선택될 수 있도록 함
 
 ### 3. yield / getlev / setpriority
 ```c
