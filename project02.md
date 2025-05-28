@@ -582,5 +582,8 @@ Test 6:
 ---
 
 # 4. Troubleshooting
-## 1. panic: acquire
-- 처음 스케줄러 코드를 수정하고 make qemu로 실행해보았을 때 panic: acquire가 발생했다. 이건 이미 락을 잡고 있는 상태에서 다시 acquire를 시도했거나, 락이 초기화되지 않았거나 손상된 상태에서 잡으려고 할 때 발생한다. 알고보니 내가 release되지 않은 lock을 잡으려 했기 때문에 이런 상황이 발생했다. release문을 조건문 안에 넣어 처리했기 때문에 일부 process에서는 해당 조건을 만족하지 못해 release문을 거치지 못한채 다시 lock을 acquire하려 했던 것이다. 이에 모든 process에서 한번 잡은 lock은 다시 해제할 수 있도록 코드를 수정해주었다.
+## 1. panic: freewalk: leaf
+처음 clone과 join을 구현하고 테스트코드를 돌려보았을 때 Test 5에서 해당 에러가 발생했다. 해당 에러에 대해 알아보니 발생 원인은 다음과 같았다.
+- 1. Thread가 종료될 때 페이지 테이블을 해제하려 시도
+- 2. 다른 Thread들이 여전히 같은 페이지 테이블을 사용 중인 상태
+- 3. 공유된 페이지 테이블을 중복 해제하려는 시도
