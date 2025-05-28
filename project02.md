@@ -251,7 +251,7 @@ int join(void** stack) {
 - 종료된 스레드의 pid를 반환
 - 종료된 스레드가 없다면 계속 sleep
 - 스레드가 없다면 -1 반환
- 
+
 1. 현재 실행 중인 프로세스 가져오기
 ```c=
 struct proc* current = myproc();
