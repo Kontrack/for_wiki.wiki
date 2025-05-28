@@ -11,7 +11,7 @@
 
 ---
 
-![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
+![image](https://github.com/user-attachments/assets/2cfd902c-27a9-4550-93a3-03fe42c44037)
 ### 1. scheduler
 - **파일:** `proc.c`
 - proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
