@@ -70,7 +70,7 @@ KERNBASE -->  +----------------------------------------+
 ### 1. Thread 구조
 - 파일: **proc.h**, **proc.c**
 - 프로세스 구조체(struct proc)에 스레드 관련 필드를 추가하여 구현하였다.
-- is_thread: 해당 프로세스가 스레드인지 표시
+- is_thread: 해당 프로세스가 스레드인지 표시, **해당 변수는 thread가 main thread인지 아닌지 파악할 때도 사용 가능하다.**
 - userStack: 스레드의 사용자 스택 주소를 저장
 - 스레드는 부모 프로세스의 자원을 공유하므로 pagetable, sz 등을 공유하도록 설계하였다.
 
@@ -306,366 +306,137 @@ if(!havekids) return -1;
 ```
 - havekids가 0으로 유지되었다면 자식 스레드가 없는 경우 → 더 이상 기다릴 대상 없으니 -1 반환
 
-### 4. fcfsmode / mlfqmode
+### 4. growproc() 수정
 ```c
 //proc.c
 ⋯
-int
-fcfsmode(void)
-{
-  intr_off();           // 스케줄링 방지
-
-  if (FCFS) {
-    // 이미 FCFS 모드
-    intr_on();
-    return -1;
+int growproc(int n) {
+  uint64 sz;
+  struct proc* p = myproc();
+  
+  // thread인 경우 부모 프로세스의 크기를 사용
+  if (p->is_thread) {
+    sz = p->parent->sz;
+  } else {
+    sz = p->sz;
   }
-
-  // MLFQ -> FCFS 전환
-  FCFS = !FCFS;
-
-  // global tick 초기화
-  globaltick = 0;
-
-  // 모든 프로세스의 레벨, 우선순위, tq 초기화
-  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
-    acquire(&p->lock);
-    if (p->state != UNUSED) {
-      p->level = -1;
-      p->priority = -1;
-      p->tq = -1;
-    }
-    release(&p->lock);
+  
+  // ... memory allocation logic ...
+  
+  // thread인 경우 부모 프로세스의 크기도 업데이트
+  if (p->is_thread) {
+    p->parent->sz = sz;
   }
-
-  intr_on();
+  p->sz = sz;
   return 0;
 }
+⋯
+```
+스레드를 도입했기 때문에 sz 값은 모든 스레드와 공유되는 하나의 논리적 주소 공간을 의미해야 한다.
+따라서 p->sz뿐 아니라 p->parent->sz를 참조 및 업데이트하는 코드를 추가하였다.
 
-int
-mlfqmode(void)
-{
-  intr_off();           // 스케줄링 방지
-
-  if (!FCFS) {
-    // 이미 MLFQ 모드
-    intr_on();
-    return -1;
-  }
-
-  // global tick 초기화
-  globaltick = 0;
-
-  // FCFS -> MLFQ 전환
-  FCFS = !FCFS;
-
-  intr_on();
-  return 0;
+```c
+if (p->is_thread) {
+  sz = p->parent->sz;
+} else {
+  sz = p->sz;
 }
+```
+- 스레드(is_thread == 1)인 경우, 메모리 공간은 부모와 공유
+- parent->sz를 기준으로 uvmalloc() 등 수행
 
-void
-priority_boosting(void)
-{
-  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
-    acquire(&p->lock);
-    if (p->state != UNUSED) {
-      mlfq_dequeue(p);
+```c
+if (p->is_thread)
+  p->parent->sz = sz;
+p->sz = sz;
+```
+- 메모리 확장 후 sz는 모든 스레드가 공유해야 하므로 부모 프로세스의 sz도 업데이트
+- p->sz도 같이 갱신 (consistency 유지)
 
-      p->level = 0;
-      p->priority = 3;
-      p->tq = 0;
-      p->yield = 0;
-      mlfq_enqueue(p);
-    }
-    release(&p->lock);
+### 5. freeproc() 수정
+```c
+//proc.c
+⋯
+static void freeproc(struct proc* p) {
+  if (p->trapframe)
+    kfree((void*)p->trapframe);
+  if (p->pagetable && !p->is_thread) {
+    proc_freepagetable(p->pagetable, p->sz);
+  }
+  // ... rest of cleanup ...
+}
+⋯
+```
+thread는 부모 프로세스와 pagetable을 공유하기 때문에, thread가 종료되더라도 pagetable을 해제하지 않도록 조건을 추가
+- p->is_thread == 1인 경우 → pagetable 공유 중이므로 해제 금지
+- p->is_thread == 0인 경우만 → 정상적으로 pagetable 해제
+
+### 6. scheduler() 수정
+```c
+//proc.c
+⋯
+void scheduler(void) {
+  // ... existing code ...
+  if (p->state == RUNNABLE) {
+    uvmunmap(p->pagetable, TRAPFRAME, 1, 0);
+    mappages(p->pagetable, TRAPFRAME, PGSIZE, (uint64)p->trapframe, PTE_R | PTE_W);
+    // ... rest of scheduling ...
   }
 }
 ⋯
 ```
-- 기본적으로 모드 전환시 스케줄링 방지를 위해 전후로 interrupt를 꺼주었다.
-- fcfsmode를 호출하면 FCFS라는 flag를 1로 전환하면서 모든 프로세스의 레벨, 우선순위, tq를 초기화하였다.
-- mldqmode를 호출하면 FCFS라는 flag를 0으로 전환하면서 globaltick을 0으로 초기화하였다.
+각 thread는 자신만의 trapframe을 가지므로, context switch 시 uvmunmap과 mappages을 통해 trapframe 매핑을 업데이트하였다.
 
-### 5. mlfq_enqueue / mlfq_dequeue
+### 7. exit()/kill() 수정
 ```c
 //proc.c
 ⋯
-void
-mlfq_enqueue(struct proc* p)
-{
-  int level = p->level;
-  for (int i = 0; i < NPROC; i++) {
-    if (mlfq[level].procs[i] == 0) {
-      mlfq[level].procs[i] = p;
-      break;
+void exit(int status) {
+  struct proc* p = myproc();
+  
+  // 모든 child thread 종료
+  for (struct proc* t = proc; t < &proc[NPROC]; t++) {
+    if (t != p && t->is_thread && t->parent == p) {
+      acquire(&t->lock);
+      t->killed = 1;
+      if (t->state == SLEEPING)
+        t->state = RUNNABLE;
+      release(&t->lock);
     }
   }
+  // ... rest of exit logic ...
 }
-
-void
-mlfq_dequeue(struct proc* p)
-{
-  int level = p->level;
-  for (int i = 0; i < NPROC; i++) {
-    if (mlfq[level].procs[i] == p) {
-      mlfq[level].procs[i] = 0;
-      break;
+⋯
+int kill(int pid) {
+  // ... existing code ...
+  if(!p->is_thread) {
+    // 메인 thread인 경우 모든 child thread도 종료
+    for(tp = proc; tp < &proc[NPROC]; tp++) {
+      if(tp != p && tp->parent == p && tp->is_thread) {
+        tp->killed = 1;
+      }
     }
+  } else {
+    // 일반 thread인 경우 해당 thread만 종료
+    p->killed = 1;
   }
+  // ... rest of kill logic ...
 }
 ⋯
 ```
-- mlfq의 in / out을 위해 해당 함수를 구현했다.
-- enqueue는 해당 process의 level의 queue에서 0인 값을 찾아 대상을 진입시킨다.
-- dequeue는 해당 process의 level의 queue에서 해당 process를 찾아 그 pointer값을 0으로 초기화시킨다.
-- 여기서 주의해야할 점은 명칭은 queue라고 표현했지만 실제로는 자료구조의 queue방식으로 FIFO하게 process들이 관리되지는 않는다는 것이다. 정확한 자료구조를 따지자면 array방식이며 빈공간(0)을 찾으면 중간이라도 들어갈 수 있고, 반대로 중간의 어떠한 process도 다시 0으로 해당 위치의 값을 바꾸며 나갈 수 있다.
-
-### 6. scheduler
+main thread를 exit/kill하면 모든 child thread도 함께 종료되며 일반 thread를 exit/kill하면 해당 thread만 종료되도록 종료 전에 main thread인지 확인 후 main thread라면 
+### 8. scheduler() 수정
 ```c
 //proc.c
 ⋯
-void
-scheduler(void)
-{
-  struct proc* p;
-  struct proc* target;
-  struct cpu* c = mycpu();
-  c->proc = 0;
-  globaltick = 0;
-  int lastpid = -1;
-
-  for (;;) {
-    intr_on(); // IO 인터럽트 허용
-
-    if (FCFS) { //fcfd mode
-⋯
-    }
-    else {
-      // mlfq mode
-⋯
-    }
-⋯
-```
-- 기본적으로 scheduler는 for (;;)라는 가장 큰 outer loop을 돌며 다음 실행할 process를 찾는다.
-- 다음 process를 찾을 때 if(FCFS)문에 의해 어떤 방식으로 스케줄링할 것인지를 먼저 정하고 스케줄링에 진입한다.
-
-#### 1. FCFS
+### 9. scheduler() 수정
 ```c
 //proc.c
 ⋯
-      struct proc* fcfs_proc = 0;
-
-      // 가장 먼저 실행할 프로세스를 찾는다 (PID 가장 낮은 RUNNABLE)
-      for (p = proc; p < &proc[NPROC]; p++) {
-        acquire(&p->lock);
-        if (p->state == RUNNABLE) {
-          if (fcfs_proc == 0 || p->pid < fcfs_proc->pid) {
-            if (fcfs_proc != 0)
-              release(&fcfs_proc->lock);
-            fcfs_proc = p;
-          }
-          else {
-            release(&p->lock);
-          }
-        }
-        else {
-          release(&p->lock);
-        }
-      }
-⋯
-``` 
-- 진입하면 가장 먼저 process table을 돌며 가장 앞에 있는 runnable한 process를 fcfs_proc에 할당하고 이를 실행시킨다.
-
+### 10. scheduler() 수정
 ```c
 //proc.c
 ⋯
-      if (fcfs_proc) {
-        // 찾은 프로세스 실행
-        fcfs_proc->state = RUNNING;
-        c->proc = fcfs_proc;
-        swtch(&c->context, &fcfs_proc->context);
-⋯
-``` 
-- 실행할 process를 찾았다면 해당 process의 state를 RUNNING으로 변경하고 context switch를 진행한다.
-- **timer interrupt의 영향을 받지 않는 이유?** -> process가 1tick이 지나 다시 스케줄링 대상이 된다 하더라도, FCFS 스케줄러는 process의 table에서 pid가 낮은 순서부터 순차적으로 runnable process를 탐색할 것이기 때문에 자신이 가장 낮은 pid를 가진 runnable process였다면 결국 다시 자기 자신이 실행되게 된다.
-
-```c
-//proc.c
-⋯
-        if (!FCFS) {
-          // 복귀했더니 모드가 변했다
-          if (fcfs_proc->state == RUNNING) fcfs_proc->state = RUNNABLE;
-          if (fcfs_proc->state == ZOMBIE) freeproc(fcfs_proc);
-          c->proc = 0;
-          release(&fcfs_proc->lock);
-          globaltick = 0;
-          continue; // for(;;)로 다시 올라간다
-        }
-        // 프로세스 실행 끝나고 돌아옴
-        c->proc = 0;
-        release(&fcfs_proc->lock);
-⋯
-``` 
-- 이후 스케줄러로 복귀하였을 때 mode가 mlfq로 바뀌어있다면 state가 ZOMBIE일 경우 process의 메모리를 해제하고 globaltick을 0으로 초기화한 뒤 continue로 loop의 가장 위로 올라간다.
-
-#### 2. MLFQ
-```c
-//proc.c
-⋯
-      // mlfq 초기화
-      for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < NPROC; j++) {
-          mlfq[i].procs[j] = 0;
-        }
-      }
-      for (struct proc* p = proc; p < &proc[NPROC]; p++) {
-        acquire(&p->lock);
-        if (p->state != UNUSED) {
-          p->level = 0;
-          p->tq = 0;
-          p->priority = 3;
-          mlfq_enqueue(p);
-
-          if (p->pid > lastpid)
-            lastpid = p->pid;
-        }
-        release(&p->lock);
-      }
-⋯
-``` 
-- 진입시 가장 먼저 모든 queue의 값을 0으로 초기화하고 process table을 돌며 모든 process들을 L0 queue에 enqueue한다.
-
-```c
-//proc.c
-⋯
-      for (;;) {
-        intr_on();
-
-        for (p = proc; p < &proc[NPROC]; p++) {
-          acquire(&p->lock);
-          if (p->state == RUNNABLE && p->pid > lastpid) {
-            p->level = 0;
-            p->priority = 3;
-            p->tq = 0;
-            mlfq_enqueue(p);
-
-            if (p->pid > lastpid)
-              lastpid = p->pid;
-          }
-          release(&p->lock);
-        }
-        target = 0;
-
-        // 레벨 순서대로 탐색
-        for (int lvl = 0; lvl < 3; lvl++) {
-          for (int i = 0; i < NPROC; i++) {
-            p = mlfq[lvl].procs[i];
-            if (p == 0)
-              continue;
-
-            acquire(&p->lock);
-            if (p->state == RUNNABLE) {
-              if (target == 0) {
-                target = p;
-              }
-              else if (lvl == 2) {
-                if (p->priority > target->priority)
-                  target = p;
-              }
-              else {
-                if (p->pid < target->pid)
-                  target = p;
-              }
-            }
-            release(&p->lock);
-          }
-          if (target)
-            break;
-        }
-⋯
-``` 
-- mlfq 내부적으로 for (;;)라는 outer loop를 무한으로 돌도록 설계해놓았다.
-- outer loop안에 진입하면 if (p->state == RUNNABLE && p->pid > lastpid)를 통해 lastpid보다 pid가 큰 process, 즉 새로 들어온 process들이 있다면 enqueue시켜준다. 가장 처음에 하게 되는 enqueue는 mode switch가 되기 전 queue 초기화라면 위 enqueue는 그 이후 들어온 process들에 대해서 이루어진다.
-- 이후 target이라는 PCB pointer를 0으로 초기화하고 target이 될 runnable process를 L0부터 순차적으로 찾는다. 만약 L2까지 가서 찾아야 하는 경우 priority가 더 큰 process가 선택되도록 조건문을 구성했다.
-
-```c
-//proc.c
-⋯
-        /* target 선택 이후 */
-        if (target) {
-          mlfq_print_queues();
-          acquire(&target->lock);
-          if (target->state == RUNNABLE) {
-            mlfq_dequeue(target);
-            c->proc = target;
-            target->state = RUNNING;
-            target->yield = 0;           // 실행 직전 초기화
-
-            swtch(&c->context, &target->context);
-⋯
-``` 
-- 만약 가용 process가 있다면 해당 proces를 실행시킨다는 의미에서 해당 process를 dequeue한다. 이후 state와 yield값을 초기화하고 context switch에 들어간다.
-
-```c
-//proc.c
-⋯
-            if (FCFS) {
-              // 돌아와보니 모드가 FCFS로 바뀌었으면
-              if (target->state == RUNNING) target->state = RUNNABLE;
-              if (target->state == ZOMBIE) {
-                mlfq_dequeue(target);
-                freeproc(target);
-              }
-              c->proc = 0;
-              release(&target->lock);
-              break; // for loop 최상단으로 올라가 다시 FCFS 방식으로 선택
-            }
-            c->proc = 0;
-⋯
-``` 
-- 프로세스가 스케줄러로 복귀하였을 때 mode가 FCFS로 바뀌어있다면 state가 ZOMBIE인 경우 dequeue 와 메모리 해제를 거치고 break를 통해 내부적 for(;;)문을 벗어나 가장 바깥쪽의 for(;;)문의 맨 위로 올라간다.
-
-```c
-//proc.c
-⋯
-            c->proc = 0;
-
-            if ((target->state == RUNNABLE || target->state == SLEEPING) && target->yield == 0) {
-              /* 자발적 yield/sleep → L0 로 */
-              target->level = 0;
-              target->priority = 3;
-              target->tq = 0;
-            }
-            else if (target->yield) {
-              target->tq++;
-              if (target->level == 0 && target->tq >= 1) {
-                target->level = 1; target->tq = 0;
-              }
-              else if (target->level == 1 && target->tq >= 3) {
-                target->level = 2; target->tq = 0;
-              }
-              else if (target->level == 2 && target->tq >= 5) {
-                if (target->priority > 0) target->priority--;
-                target->tq = 0;
-              }
-            }
-            else if (target->state == ZOMBIE) {
-              mlfq_dequeue(target);
-              freeproc(target);
-            }
-
-            if (target->state != UNUSED)
-              mlfq_enqueue(target);
-          }
-          release(&target->lock);
-⋯
-``` 
-- 만약 mode가 그대로 유지된다면 process의 강등/승격 등을 처리한다.
-- 자발적 yield/sleep의 경우에 L0으로 승격한다.
-- 비자발적 yield(else if (target->yield))의 경우에 해당 process의 tq를 증가시키고 level과 tq에 따라 process의 강등여부를 결정한다.
-- exit을 호출해 ZOMBIE가 된 process면 해당 process를 dequeue한다.
-- 모든 feedback 과정을 거친 process가 UNUSED하지 않다면 다시 스케줄링 대상으로 만들기 위해 enqueue한다.
-
 ---
 
 # 3. Result
