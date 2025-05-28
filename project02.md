@@ -111,13 +111,14 @@ struct proc {
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
 
-  int tq;                      // tick for calculating time quantum in MLFQ
-  int yield;                   // yield t/f
-  int priority;	               // integer 0~10, default = 0
-  int level;                   // queue level in MLFQ
+  int is_thread;           // thread인지 여부를 나타내는 플래그
+  void* userStack;         // thread의 user stack 포인터
+}
 ⋯
 ```
-- MLFQ에서 feedback을 받고 process의 queue간 이동, 상태 변경 등을 처리하기 위해 proc 구조체에 tq, yield, priority, level이라는 멤버변수 4개를 새로 추가했다.
+- is_thread: 해당 프로세스가 thread인지 일반 프로세스인지 구분하기 위한 플래그
+- userStack: thread의 user stack 주소를 저장하는 포인터입니다. join() 시에 stack 반환에 사용
+
 ```c
 //proc.c
 ⋯
