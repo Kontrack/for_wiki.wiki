@@ -3,11 +3,6 @@
 - XV6안에서 간소화된 kernel-level의 thread를 구현한다.
 - user level에서 thread의 생성과 종료 및 자원회수를 제어할 수 있도록 clone과 join에 대한 systemcall을 구현한다.
 
-xv6 운영체제에서 간소화된 커널 수준 스레드를 구현하는 것입니다.
-커널 수준 스레드를 통해 하나의 프로세스가 여러 실행 컨텍스트를 동시에 가질 수 있게 합니다:
-각 스레드는 자신만의 컨텍스트(레지스터 상태, 스택)를 유지하면서
-프로세스의 자원(주소 공간, 파일 디스크립터)은 공유하게 됩니다.
-
 <img width="717" alt="image" src="https://github.com/user-attachments/assets/1ac7ebbe-c0aa-45ba-8c73-142fc0092fe3" />
 
 
