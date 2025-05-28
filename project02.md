@@ -12,6 +12,19 @@
 ---
 
 ![image](https://github.com/user-attachments/assets/2cfd902c-27a9-4550-93a3-03fe42c44037)
+xv6에서의 기본적인 memory layout은 위 그림과 같이 text, data, guard page, stack, heap 영역으로 구성되어 있다. 이를 커널 수준 스레드를 지원하도록 다음과 같이 수정해야 한다:
+- 공유 영역:
+ - text, data, heap 영역은 모든 스레드가 공유하도록 유지
+ - 프로세스의 페이지 테이블도 모든 스레드가 공유
+스레드별 독립 영역:
+각 스레드는 독립적인 스택 영역 필요
+메인 스레드는 기존 스택 영역 사용
+추가 스레드들은 stack 영역에 PAGESIZE 크기의 새로운 스택 할당
+각 스레드 스택은 guard page로 보호되어야 함
+메모리 관리:
+스레드 생성 시 stack 영역에 새로운 스택 공간 할당
+스레드 종료 시 할당된 스택 메모리 회수 가능하도록 구현
+프로세스의 전체 메모리 크기(sz)는 모든 스레드가 공유하며 관리
 ### 1. scheduler
 - **파일:** `proc.c`
 - proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
