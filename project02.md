@@ -1,1 +1,950 @@
-d
+# Outline
+**목표** 
+- XV6안에서 FCFS와 MLFQ 기반의 scheduler를 구현한다.
+- user level에서 스케줄러의 모드 전환 또는 PCB의 필드 접근을 위한 getter와 setter를 system call로 구현한다.
+
+<img width="254" alt="image" src="https://github.com/user-attachments/assets/e7d0d676-9995-43fc-853c-6708124d1009" />
+
+<img width="244" alt="image" src="https://github.com/user-attachments/assets/0f4324e8-d1c4-472e-93b8-e84041ed2fea" />
+
+
+# 1. Design
+## Overall structure
+
+---
+
+![운체1](https://github.com/user-attachments/assets/a896874e-0259-4155-bcec-231f28d5f5dd)
+### 1. scheduler
+- **파일:** `proc.c`
+- proc.c의 scheduler 함수를 수정하여 전체 스케줄러를 구현하였다.
+- proc.c 내에는 scheduler mode switching을 위한 전역변수인 int FCFS가 있으며 FCFS=1이면 FCFS mode인 것이고 0이면 MLFQ mode인 것이다. 시작시 1로 초기화한다.
+- scheduler내에는 priority boosting을 위한 int globaltick 변수가 있다.
+
+### 2. FCFS mode
+- default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 정책상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
+- timer interrupt의 영향을 받지 않고 한 번 수행한 일을 terminate 또는 자발적 yield/sleep 할 때 까지 처리한다.
+- 여기서 자발적 yield같은 경우는 pid가 더 낮은 process들에게 우선적으로 CPU 점유 기회를 주도록 설계하였다. 이에 따라 자신이 가장 낮은 pid를 가지는데 자발적 yield를 하면 다시 자신이 그 기회를 잡게 된다.
+
+### 3. MLFQ mode
+- user가 mlfqmode()를 호출하여 FCFS=0이 되었을 경우 해당 스케줄러로 동작한다.
+- 총 3단계로 구성된 multilevel queue를 가지며, L0, L1은 RR방식으로, L2는 priority scheduling 방식으로 동작한다.
+- 모든 process는 최초에 L0단계의 queue로 들어간다.
+- L0에서는 1tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L1으로 강등된다.
+- L1에서는 3tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L2으로 강등된다.
+- L2에서는 5tick의 time quantum이 주어지며 해당 기회 안에 일을 처리하지 못할 시 해당 process의 priority가 1감소한다. 이때 모든 process의 initial priority는 3이며 감소할 수 있는 priority의 최저는 0이다.
+- 매 50tick의 globaltick마다 모든 process의 level, tq, priority가 초기화된다.
+
+### 4. timer interrrupt
+<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
+
+- trap.c에서 매 100ms마다 tick을 올려주며 yield를 통해 timer interrupt를 발생시키는 것을 확인했다.
+- 이에 자발적 yield와 비자발적 yield(time out)을 구분짓기 위해 trap.c의 timer interrupt가 구현되어있는 부분에 PCB구조체의 yield라는 멤버변수 값을 1로 만들어주도록 코드를 수정하였다. PCB의 yield가 1이면 trap에서 yield를 호출한 것이므로 비자발적 yield이고 0이면 그 반대이다.
+- 이후 time out에 의한 yield 발생시만 해당 PCB의 tq를 1증가시켰다.
+
+```c
+//trap.c
+⋯
+  // give up the CPU if this is a timer interrupt.
+  if (which_dev == 2) {
+    p->yield = 1;
+    yield();
+  }
+⋯
+```
+
+### 5. print queue list
+<img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
+
+- MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 쉽게 눈으로 확인할 수 있도록 하였다.
+- **개인적 debugging을 위해 구현한 함수이기 때문에 제출 코드에서는 스케줄러에서 해당 print문을 주석처리하여 disable시켰다.**
+
+---
+
+# 2. Implement
+
+---
+
+### 1. PCB 구조체 멤버변수 추가
+```c
+//proc.h
+⋯
+struct proc {
+  struct spinlock lock;
+
+  // p->lock must be held when using these:
+  enum procstate state;        // Process state
+  void *chan;                  // If non-zero, sleeping on chan
+  int killed;                  // If non-zero, have been killed
+  int xstate;                  // Exit status to be returned to parent's wait
+  int pid;                     // Process ID
+
+  int tq;                      // tick for calculating time quantum in MLFQ
+  int yield;                   // yield t/f
+  int priority;	               // integer 0~10, default = 0
+  int level;                   // queue level in MLFQ
+⋯
+```
+- MLFQ에서 feedback을 받고 process의 queue간 이동, 상태 변경 등을 처리하기 위해 proc 구조체에 tq, yield, priority, level이라는 멤버변수 4개를 새로 추가했다.
+```c
+//proc.c
+⋯
+static struct proc*
+allocproc(void)
+{
+  struct proc *p;
+
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state == UNUSED) {
+      goto found;
+    } else {
+      release(&p->lock);
+    }
+  }
+  return 0;
+
+found:
+  p->pid = allocpid();
+  p->state = USED;
+
+  // MLFQ 관련 필드 초기화
+  p->level = 0;        // L0에 배치
+  p->tq = 0;           // CPU 점유 tick 횟수 0
+  p->priority = 3;     // L2 priority는 3부터 시작
+  p->yield = 0;        // yield flag 초기화
+⋯
+```
+- proc.c의 allocproc() 함수에서 초기 process의 priority는 3, 나머지 변수들은 0으로 초기화되며 MLFQ mode에서 FCFS mode로 전환될 때는 yield를 제외한 모든 멤버변수가 -1로 초기화된다.
+
+### 2. MLFQ 구조체
+```c
+//proc.h
+⋯
+struct mlfq {
+  struct proc* procs[NPROC];   // 현재 레벨에 들어있는 프로세스 배열
+};
+```
+- 사실 구조체 멤버변수에 PCB 포인터 배열 하나만 들어갈 것이라면 굳이 구조체를 선언하지 않고 그냥 해당 변수타입에 대한 배열으로 선언해도 되지만 추후 확장성을 위해 mlfq라는 하나의 레벨에 해당하는 queue를 나타내는 구조체로 선언하였다.
+- proc.c에서 struct mlfq mlfq[3]; 를 선언해 3개의 level에 대한 queue를 생성하였다.
+
+### 3. yield / getlev / setpriority
+```c
+//proc.c
+⋯
+void
+yield(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->state = RUNNABLE;
+  sched();
+  release(&p->lock);
+}
+⋯
+int
+getlev(void)
+{
+  return myproc()->level;
+}
+
+int
+setpriority(int pid, int priority)
+{
+  if (priority < 0 || priority > 3)
+    return -2;
+
+  struct proc* p;
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);  // 각 프로세스별 락을 획득한다
+
+    if (p->pid == pid) { // pid가 일치하는 프로세스를 찾은 경우
+      p->priority = priority; // priority 값을 수정한다
+      release(&p->lock); // 락을 해제하고
+      return 0; // 성공적으로 설정했음을 반환
+    }
+
+    release(&p->lock); // 일치하지 않더라도 락은 항상 해제해야 한다
+  }
+
+  return -1; // 일치하는 pid를 찾지 못한 경우
+}
+⋯
+```
+- yield는 이미 proc.c에 구현이 되어있어 함수는 별도로 수정하지 않고 system call로 등록만 해주었다.
+- getlev와 setpriority는 proc.c에 먼저 함수를 구현하고 이후 별도로 system call로 등록하였다.
+
+### 4. fcfsmode / mlfqmode
+```c
+//proc.c
+⋯
+int
+fcfsmode(void)
+{
+  intr_off();           // 스케줄링 방지
+
+  if (FCFS) {
+    // 이미 FCFS 모드
+    intr_on();
+    return -1;
+  }
+
+  // MLFQ -> FCFS 전환
+  FCFS = !FCFS;
+
+  // global tick 초기화
+  globaltick = 0;
+
+  // 모든 프로세스의 레벨, 우선순위, tq 초기화
+  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state != UNUSED) {
+      p->level = -1;
+      p->priority = -1;
+      p->tq = -1;
+    }
+    release(&p->lock);
+  }
+
+  intr_on();
+  return 0;
+}
+
+int
+mlfqmode(void)
+{
+  intr_off();           // 스케줄링 방지
+
+  if (!FCFS) {
+    // 이미 MLFQ 모드
+    intr_on();
+    return -1;
+  }
+
+  // global tick 초기화
+  globaltick = 0;
+
+  // FCFS -> MLFQ 전환
+  FCFS = !FCFS;
+
+  intr_on();
+  return 0;
+}
+
+void
+priority_boosting(void)
+{
+  for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state != UNUSED) {
+      mlfq_dequeue(p);
+
+      p->level = 0;
+      p->priority = 3;
+      p->tq = 0;
+      p->yield = 0;
+      mlfq_enqueue(p);
+    }
+    release(&p->lock);
+  }
+}
+⋯
+```
+- 기본적으로 모드 전환시 스케줄링 방지를 위해 전후로 interrupt를 꺼주었다.
+- fcfsmode를 호출하면 FCFS라는 flag를 1로 전환하면서 모든 프로세스의 레벨, 우선순위, tq를 초기화하였다.
+- mldqmode를 호출하면 FCFS라는 flag를 0으로 전환하면서 globaltick을 0으로 초기화하였다.
+
+### 5. mlfq_enqueue / mlfq_dequeue
+```c
+//proc.c
+⋯
+void
+mlfq_enqueue(struct proc* p)
+{
+  int level = p->level;
+  for (int i = 0; i < NPROC; i++) {
+    if (mlfq[level].procs[i] == 0) {
+      mlfq[level].procs[i] = p;
+      break;
+    }
+  }
+}
+
+void
+mlfq_dequeue(struct proc* p)
+{
+  int level = p->level;
+  for (int i = 0; i < NPROC; i++) {
+    if (mlfq[level].procs[i] == p) {
+      mlfq[level].procs[i] = 0;
+      break;
+    }
+  }
+}
+⋯
+```
+- mlfq의 in / out을 위해 해당 함수를 구현했다.
+- enqueue는 해당 process의 level의 queue에서 0인 값을 찾아 대상을 진입시킨다.
+- dequeue는 해당 process의 level의 queue에서 해당 process를 찾아 그 pointer값을 0으로 초기화시킨다.
+- 여기서 주의해야할 점은 명칭은 queue라고 표현했지만 실제로는 자료구조의 queue방식으로 FIFO하게 process들이 관리되지는 않는다는 것이다. 정확한 자료구조를 따지자면 array방식이며 빈공간(0)을 찾으면 중간이라도 들어갈 수 있고, 반대로 중간의 어떠한 process도 다시 0으로 해당 위치의 값을 바꾸며 나갈 수 있다.
+
+### 6. scheduler
+```c
+//proc.c
+⋯
+void
+scheduler(void)
+{
+  struct proc* p;
+  struct proc* target;
+  struct cpu* c = mycpu();
+  c->proc = 0;
+  globaltick = 0;
+  int lastpid = -1;
+
+  for (;;) {
+    intr_on(); // IO 인터럽트 허용
+
+    if (FCFS) { //fcfd mode
+⋯
+    }
+    else {
+      // mlfq mode
+⋯
+    }
+⋯
+```
+- 기본적으로 scheduler는 for (;;)라는 가장 큰 outer loop을 돌며 다음 실행할 process를 찾는다.
+- 다음 process를 찾을 때 if(FCFS)문에 의해 어떤 방식으로 스케줄링할 것인지를 먼저 정하고 스케줄링에 진입한다.
+
+#### 1. FCFS
+```c
+//proc.c
+⋯
+      struct proc* fcfs_proc = 0;
+
+      // 가장 먼저 실행할 프로세스를 찾는다 (PID 가장 낮은 RUNNABLE)
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if (fcfs_proc == 0 || p->pid < fcfs_proc->pid) {
+            if (fcfs_proc != 0)
+              release(&fcfs_proc->lock);
+            fcfs_proc = p;
+          }
+          else {
+            release(&p->lock);
+          }
+        }
+        else {
+          release(&p->lock);
+        }
+      }
+⋯
+``` 
+- 진입하면 가장 먼저 process table을 돌며 가장 앞에 있는 runnable한 process를 fcfs_proc에 할당하고 이를 실행시킨다.
+
+```c
+//proc.c
+⋯
+      if (fcfs_proc) {
+        // 찾은 프로세스 실행
+        fcfs_proc->state = RUNNING;
+        c->proc = fcfs_proc;
+        swtch(&c->context, &fcfs_proc->context);
+⋯
+``` 
+- 실행할 process를 찾았다면 해당 process의 state를 RUNNING으로 변경하고 context switch를 진행한다.
+- **timer interrupt의 영향을 받지 않는 이유?** -> process가 1tick이 지나 다시 스케줄링 대상이 된다 하더라도, FCFS 스케줄러는 process의 table에서 pid가 낮은 순서부터 순차적으로 runnable process를 탐색할 것이기 때문에 자신이 가장 낮은 pid를 가진 runnable process였다면 결국 다시 자기 자신이 실행되게 된다.
+
+```c
+//proc.c
+⋯
+        if (!FCFS) {
+          // 복귀했더니 모드가 변했다
+          if (fcfs_proc->state == RUNNING) fcfs_proc->state = RUNNABLE;
+          if (fcfs_proc->state == ZOMBIE) freeproc(fcfs_proc);
+          c->proc = 0;
+          release(&fcfs_proc->lock);
+          globaltick = 0;
+          continue; // for(;;)로 다시 올라간다
+        }
+        // 프로세스 실행 끝나고 돌아옴
+        c->proc = 0;
+        release(&fcfs_proc->lock);
+⋯
+``` 
+- 이후 스케줄러로 복귀하였을 때 mode가 mlfq로 바뀌어있다면 state가 ZOMBIE일 경우 process의 메모리를 해제하고 globaltick을 0으로 초기화한 뒤 continue로 loop의 가장 위로 올라간다.
+
+#### 2. MLFQ
+```c
+//proc.c
+⋯
+      // mlfq 초기화
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < NPROC; j++) {
+          mlfq[i].procs[j] = 0;
+        }
+      }
+      for (struct proc* p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state != UNUSED) {
+          p->level = 0;
+          p->tq = 0;
+          p->priority = 3;
+          mlfq_enqueue(p);
+
+          if (p->pid > lastpid)
+            lastpid = p->pid;
+        }
+        release(&p->lock);
+      }
+⋯
+``` 
+- 진입시 가장 먼저 모든 queue의 값을 0으로 초기화하고 process table을 돌며 모든 process들을 L0 queue에 enqueue한다.
+
+```c
+//proc.c
+⋯
+      for (;;) {
+        intr_on();
+
+        for (p = proc; p < &proc[NPROC]; p++) {
+          acquire(&p->lock);
+          if (p->state == RUNNABLE && p->pid > lastpid) {
+            p->level = 0;
+            p->priority = 3;
+            p->tq = 0;
+            mlfq_enqueue(p);
+
+            if (p->pid > lastpid)
+              lastpid = p->pid;
+          }
+          release(&p->lock);
+        }
+        target = 0;
+
+        // 레벨 순서대로 탐색
+        for (int lvl = 0; lvl < 3; lvl++) {
+          for (int i = 0; i < NPROC; i++) {
+            p = mlfq[lvl].procs[i];
+            if (p == 0)
+              continue;
+
+            acquire(&p->lock);
+            if (p->state == RUNNABLE) {
+              if (target == 0) {
+                target = p;
+              }
+              else if (lvl == 2) {
+                if (p->priority > target->priority)
+                  target = p;
+              }
+              else {
+                if (p->pid < target->pid)
+                  target = p;
+              }
+            }
+            release(&p->lock);
+          }
+          if (target)
+            break;
+        }
+⋯
+``` 
+- mlfq 내부적으로 for (;;)라는 outer loop를 무한으로 돌도록 설계해놓았다.
+- outer loop안에 진입하면 if (p->state == RUNNABLE && p->pid > lastpid)를 통해 lastpid보다 pid가 큰 process, 즉 새로 들어온 process들이 있다면 enqueue시켜준다. 가장 처음에 하게 되는 enqueue는 mode switch가 되기 전 queue 초기화라면 위 enqueue는 그 이후 들어온 process들에 대해서 이루어진다.
+- 이후 target이라는 PCB pointer를 0으로 초기화하고 target이 될 runnable process를 L0부터 순차적으로 찾는다. 만약 L2까지 가서 찾아야 하는 경우 priority가 더 큰 process가 선택되도록 조건문을 구성했다.
+
+```c
+//proc.c
+⋯
+        /* target 선택 이후 */
+        if (target) {
+          mlfq_print_queues();
+          acquire(&target->lock);
+          if (target->state == RUNNABLE) {
+            mlfq_dequeue(target);
+            c->proc = target;
+            target->state = RUNNING;
+            target->yield = 0;           // 실행 직전 초기화
+
+            swtch(&c->context, &target->context);
+⋯
+``` 
+- 만약 가용 process가 있다면 해당 proces를 실행시킨다는 의미에서 해당 process를 dequeue한다. 이후 state와 yield값을 초기화하고 context switch에 들어간다.
+
+```c
+//proc.c
+⋯
+            if (FCFS) {
+              // 돌아와보니 모드가 FCFS로 바뀌었으면
+              if (target->state == RUNNING) target->state = RUNNABLE;
+              if (target->state == ZOMBIE) {
+                mlfq_dequeue(target);
+                freeproc(target);
+              }
+              c->proc = 0;
+              release(&target->lock);
+              break; // for loop 최상단으로 올라가 다시 FCFS 방식으로 선택
+            }
+            c->proc = 0;
+⋯
+``` 
+- 프로세스가 스케줄러로 복귀하였을 때 mode가 FCFS로 바뀌어있다면 state가 ZOMBIE인 경우 dequeue 와 메모리 해제를 거치고 break를 통해 내부적 for(;;)문을 벗어나 가장 바깥쪽의 for(;;)문의 맨 위로 올라간다.
+
+```c
+//proc.c
+⋯
+            c->proc = 0;
+
+            if ((target->state == RUNNABLE || target->state == SLEEPING) && target->yield == 0) {
+              /* 자발적 yield/sleep → L0 로 */
+              target->level = 0;
+              target->priority = 3;
+              target->tq = 0;
+            }
+            else if (target->yield) {
+              target->tq++;
+              if (target->level == 0 && target->tq >= 1) {
+                target->level = 1; target->tq = 0;
+              }
+              else if (target->level == 1 && target->tq >= 3) {
+                target->level = 2; target->tq = 0;
+              }
+              else if (target->level == 2 && target->tq >= 5) {
+                if (target->priority > 0) target->priority--;
+                target->tq = 0;
+              }
+            }
+            else if (target->state == ZOMBIE) {
+              mlfq_dequeue(target);
+              freeproc(target);
+            }
+
+            if (target->state != UNUSED)
+              mlfq_enqueue(target);
+          }
+          release(&target->lock);
+⋯
+``` 
+- 만약 mode가 그대로 유지된다면 process의 강등/승격 등을 처리한다.
+- 자발적 yield/sleep의 경우에 L0으로 승격한다.
+- 비자발적 yield(else if (target->yield))의 경우에 해당 process의 tq를 증가시키고 level과 tq에 따라 process의 강등여부를 결정한다.
+- exit을 호출해 ZOMBIE가 된 process면 해당 process를 dequeue한다.
+- 모든 feedback 과정을 거친 process가 UNUSED하지 않다면 다시 스케줄링 대상으로 만들기 위해 enqueue한다.
+
+---
+
+# 3. Result
+## 0. 기존 scheduler
+```linux
+xv6 kernel is booting
+
+init: starting sh
+$ test
+FCFS & MLFQ test start
+
+[Test 1] FCFS Queue Execution Order
+Process 4 is running
+Process 5 is running
+Process 6 is running
+Process 7 is running
+Process 4 finished (total = 100000)
+Process 6 finished (total = 100000)
+ProcesProcess 5 finished (total = 100000)
+s 7 finished (total = 100000)
+[Test 1] FCFS Test Finished
+```
+- process가 switch되면 그때 CPU를 잡게된 process의 pid를 출력하도록 testc code를 설계했다.
+- RR방식이라 time quantum에 영향을 받는다. 한 process가 자신의 일을 끝마칠 때까지 CPU를 점유하고 있는 것이 아니라 번갈아가며 일을 수행하고 있는 것을 볼 수 있다.
+
+## 1. [Test 1] FCFS Test
+```linux
+init: starting sh
+$ test
+FCFS & MLFQ test start
+
+[Test 1] FCFS Queue Execution Order
+Process 4 is running
+Process 4 finished (total = 100000)
+Process 5 is running
+Process 5 finished (total = 100000)
+Process 6 is running
+Process 6 finished (total = 100000)
+Process 7 is running
+Process 7 finished (total = 100000)
+[Test 1] FCFS Test Finished
+
+nothing has been changed *FCFC->FCFS
+successfully changed to MLFQ mode! *FCFC->MLFQ
+```
+- 한 process가 일을 다 끝마치고 나서야 process간 switch가 일어나는 것을 볼 수 있다.
+- 이후 있을 test를 위한 mlfqmode로의 switch도 정상작동한다.
+
+## 2. [Test 2] MLFQ Test
+```linux
+[Test 2] MLFQ Scheduling
+
+=== MLFQ Queue List ===
+Global tick: 0
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|     8 | RUNNABLE   |        3 |   0 |
+|     9 | RUNNABLE   |        3 |   0 |
+|    10 | RUNNABLE   |        3 |   0 |
+|    11 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+=== MLFQ Queue List ===
+Global tick: 49
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     8 | RUNNABLE   |        1 |   0 |
+|     9 | RUNNABLE   |        1 |   0 |
+|    10 | RUNNABLE   |        2 |   3 |
+|    11 | RUNNABLE   |        2 |   0 |
++-------+------------+----------+-----+
+
+
+=== MLFQ Queue List === *priority boosting 발생
+Global tick: 50
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|     8 | RUNNABLE   |        3 |   0 |
+|     9 | RUNNABLE   |        3 |   0 |
+|    10 | RUNNABLE   |        3 |   0 |
+|    11 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+Process 9 (MLFQ L0-L2 hit count):
+L0: 10278
+L1: 25365
+L2: 64357
+⋯
+Process 10 (MLFQ L0-L2 hit count):
+L0: 8689
+L1: 29805
+L2: 61506
+⋯
+Process 8 (MLFQ L0-L2 hit count):
+L0: 9088
+L1: 18868
+L2: 72044
+⋯
+Process 11 (MLFQ L0-L2 hit count):
+L0: 7495
+L1: 24477
+L2: 68028
+
+=== MLFQ Queue List ===
+Global tick: 195
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+[Test 2] MLFQ Test Finished
+
+nothing has been changed *MLFQ->MLFQ
+successfully changed to FCFS mode! *MLFQ->FCFS
+```
+- 확실히 process의 작업 종료 순서가 불규칙해졌다.
+- 처음에 모든 process가 정상적으로 L0으로 진입하였다.
+- 이후 자신의 tick을 모두 소진할 때마다 정상적으로 level이 내려가고 L2에서는 priority가 감소하는 것을 볼 수 있었다.
+- globaltick%50 = 0이 되자 priority boosting이 정상적으로 일어나는 것을 볼 수 있었다.
+- 최종적 queue상태는 모체 process(pid 3)만 runnable로 남아있는 것을 볼 수 있었다.
+- 모든 작업을 마치고 MLFQ->FCFS mode전환 test를 하기 위한 mode switching도 정상적으로 동작하였다.
+
+## 3. [Test 3] FCFS Test after mode switching
+```linux
+[Test 3] FCFS Queue Execution Order
+Process 12 is running
+Process 12 finished (total = 20000)
+Process 13 is running
+Process 13 finished (total = 20000)
+Process 14 is running
+Process 14 finished (total = 20000)
+Process 15 is running
+Process 15 finished (total = 20000)
+[Test 3] FCFS Test Finished
+successfully changed to MLFQ mode! *FCFS->MLFQ
+```
+- mode switching 후에도 FCFS 스케줄러는 정상적으로 작동하였다.
+
+## 4. [Test 4] voluntarilly yield/sleep & getlev
+```linux
+⋯
+=== MLFQ Queue List ===
+Global tick: 21
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    18 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    17 | RUNNABLE   |        3 |   0 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+pid 17 yield
+level of process 17 before yield is 1
+
+=== MLFQ Queue List ===
+Global tick: 22
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    18 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
+|    17 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+=== MLFQ Queue List ===
+Global tick: 41
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    18 | RUNNABLE   |        3 |   0 |
+|    16 | RUNNABLE   |        3 |   1 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+pid 16 sleep
+level of process 16 before sleep is 1
+
+=== MLFQ Queue List ===
+Global tick: 42
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
+|    16 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    18 | RUNNABLE   |        3 |   0 |
+|    19 | RUNNABLE   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+⋯
+```
+- pid 17이 자발적 yield를 하자 priority, tq가 초기화되고 다시 L0에 들어가 스케줄링 대상이 되는 것을 확인할 수 있었다. 이때 yield 전의 level을 getlev system call로 출력해보았을때도 1로 정상적으로 출력되었다.
+- pid 16이 sleep에 들어갔을 때도 정상적으로 PCB가 초기화되고 L0으로 들어가는 것을 볼 수 있었다.
+
+## 5. [Test 5] setpriority
+```linux
+⋯
+=== MLFQ Queue List ===
+Global tick: 188
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    20 | RUNNABLE   |        0 |   1 |
+|    21 | RUNNABLE   |        2 |   0 |
+|    22 | RUNNABLE   |        0 |   0 |
+|    23 | RUNNABLE   |        3 |   2 |
++-------+------------+----------+-----+
+
+pid 23 priority changed to 3
+
+=== MLFQ Queue List ===
+Global tick: 189
+
+--- Level 0 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|     1 | SLEEPING   |        3 |   0 |
+|     2 | SLEEPING   |        3 |   0 |
+|     3 | SLEEPING   |        3 |   0 |
++-------+------------+----------+-----+
+
+--- Level 1 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+| -     | -          | -        | -   |
++-------+------------+----------+-----+
+
+--- Level 2 ---
++-------+------------+----------+-----+
+| PID   | State      | Priority | TQ  |
++-------+------------+----------+-----+
+|    20 | RUNNABLE   |        0 |   1 |
+|    21 | RUNNABLE   |        2 |   0 |
+|    22 | RUNNABLE   |        0 |   0 |
+|    23 | RUNNABLE   |        3 |   3 |
++-------+------------+----------+-----+
+⋯
+```
+- pid 23의 priority가 setpriority 이후 정상적으로 3으로 변경된 것을 확인하였다.
+
+---
+
+# 4. Troubleshooting
+## 1. panic: acquire
+- 처음 스케줄러 코드를 수정하고 make qemu로 실행해보았을 때 panic: acquire가 발생했다. 이건 이미 락을 잡고 있는 상태에서 다시 acquire를 시도했거나, 락이 초기화되지 않았거나 손상된 상태에서 잡으려고 할 때 발생한다. 알고보니 내가 release되지 않은 lock을 잡으려 했기 때문에 이런 상황이 발생했다. release문을 조건문 안에 넣어 처리했기 때문에 일부 process에서는 해당 조건을 만족하지 못해 release문을 거치지 못한채 다시 lock을 acquire하려 했던 것이다. 이에 모든 process에서 한번 잡은 lock은 다시 해제할 수 있도록 코드를 수정해주었다.
