@@ -14,8 +14,8 @@
 ![image](https://github.com/user-attachments/assets/2cfd902c-27a9-4550-93a3-03fe42c44037)
 xv6에서의 기본적인 memory layout은 위 그림과 같이 text, data, guard page, stack, heap 영역으로 구성되어 있다. 이를 커널 수준 스레드를 지원하도록 다음과 같이 수정해야 한다:
 - 공유 영역:
- - text, data, heap 영역은 모든 스레드가 공유하도록 유지
- - 프로세스의 페이지 테이블도 모든 스레드가 공유
+  - text, data, heap 영역은 모든 스레드가 공유하도록 유지
+  - 프로세스의 페이지 테이블도 모든 스레드가 공유
 스레드별 독립 영역:
 각 스레드는 독립적인 스택 영역 필요
 메인 스레드는 기존 스택 영역 사용
