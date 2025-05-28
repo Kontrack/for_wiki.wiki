@@ -212,52 +212,99 @@ np->state = RUNNABLE;
 ```
 - 해당 스레드를 RUNNABLE 상태로 설정해 다음 스케줄링에서 선택될 수 있도록 함
 
-### 3. yield / getlev / setpriority
+### 3. join()
 ```c
 //proc.c
 ⋯
-void
-yield(void)
-{
-  struct proc *p = myproc();
-  acquire(&p->lock);
-  p->state = RUNNABLE;
-  sched();
-  release(&p->lock);
-}
-⋯
-int
-getlev(void)
-{
-  return myproc()->level;
-}
-
-int
-setpriority(int pid, int priority)
-{
-  if (priority < 0 || priority > 3)
-    return -2;
-
-  struct proc* p;
-
-  for (p = proc; p < &proc[NPROC]; p++) {
-    acquire(&p->lock);  // 각 프로세스별 락을 획득한다
-
-    if (p->pid == pid) { // pid가 일치하는 프로세스를 찾은 경우
-      p->priority = priority; // priority 값을 수정한다
-      release(&p->lock); // 락을 해제하고
-      return 0; // 성공적으로 설정했음을 반환
+int join(void** stack) {
+  struct proc* current = myproc();
+  int havekids;
+  
+  while(1) {
+    havekids = 0;
+    acquire(&wait_lock);
+    
+    // thread 테이블 검색
+    for(thread = proc; thread < &proc[NPROC]; thread++) {
+      if(thread->parent == current && thread->is_thread) {
+        havekids = 1;
+        
+        // thread가 종료되었는지 확인
+        if(thread->state == ZOMBIE) {
+          *stack = thread->userStack;  // 스택 포인터 반환
+          int thread_id = thread->pid;
+          freeproc(thread);
+          return thread_id;
+        }
+        
+        sleep(current, &wait_lock);
+      }
     }
-
-    release(&p->lock); // 일치하지 않더라도 락은 항상 해제해야 한다
+    
+    if(!havekids) return -1;
   }
-
-  return -1; // 일치하는 pid를 찾지 못한 경우
 }
-⋯
 ```
-- yield는 이미 proc.c에 구현이 되어있어 함수는 별도로 수정하지 않고 system call로 등록만 해주었다.
-- getlev와 setpriority는 proc.c에 먼저 함수를 구현하고 이후 별도로 system call로 등록하였다.
+메인 로직:
+- 현재 프로세스의 자식 스레드 중 하나가 종료될 때까지 기다림
+- 종료된 스레드의 userStack 포인터를 반환하여 free() 등의 처리를 가능하게 함
+- 종료된 스레드의 pid를 반환
+- 종료된 스레드가 없다면 계속 sleep
+- 스레드가 없다면 -1 반환
+
+1. 현재 실행 중인 프로세스 가져오기
+```c=
+struct proc* current = myproc();
+int havekids;
+```
+- current: 현재 실행 중인 thread의 main thread
+- havekids: 자식 스레드가 존재하는지 확인하기 위한 flag
+
+2. 무한 루프 내부에서 스레드 검색
+```c
+while(1) {
+  havekids = 0;
+  acquire(&wait_lock);
+```
+- 모든 스레드를 탐색하면서 자식 thread가 있는지 검사
+- wait_lock을 잡아 동시에 다른 프로세스가 접근하지 못하도록 함
+
+3. 자식 스레드인지 확인
+```c
+for(thread = proc; thread < &proc[NPROC]; thread++) {
+  if(thread->parent == current && thread->is_thread) {
+    havekids = 1;
+```
+- thread->parent == current: 이 스레드는 현재 프로세스의 자식
+- thread->is_thread: 일반 자식 프로세스가 아니라 thread임을 확인
+
+4. 자식 스레드가 종료되었는지 확인
+```c
+if(thread->state == ZOMBIE) {
+  *stack = thread->userStack;
+  int thread_id = thread->pid;
+  freeproc(thread);
+  return thread_id;
+}
+```
+- ZOMBIE: 스레드 종료 상태
+- 종료된 경우:
+  - 해당 스레드가 사용한 userStack 포인터를 넘김 → 호출자가 해제 가능
+  - thread->pid를 반환 → 어떤 스레드가 종료되었는지 알 수 있음
+  - freeproc()을 통해 커널 구조체 정리
+
+5. 아직 종료되지 않았으면 sleep
+```c
+sleep(current, &wait_lock);
+```
+- 해당 스레드가 아직 종료되지 않았다면 현재 프로세스는 sleep
+- 종료 시 wakeup()에 의해 다시 실행됨
+
+6. 자식 스레드가 하나도 없으면 -1 반환
+```c
+if(!havekids) return -1;
+```
+- havekids가 0으로 유지되었다면 자식 스레드가 없는 경우 → 더 이상 기다릴 대상 없으니 -1 반환
 
 ### 4. fcfsmode / mlfqmode
 ```c
