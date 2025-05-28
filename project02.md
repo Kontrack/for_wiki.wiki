@@ -70,7 +70,7 @@ KERNBASE -->  +----------------------------------------+
 ### 1. Thread 구조
 - 파일: **proc.h**, **proc.c**
 - 프로세스 구조체(struct proc)에 스레드 관련 필드를 추가하여 구현하였다.
-- is_thread: 해당 프로세스가 스레드인지 표시, **해당 변수는 thread가 main thread인지 아닌지 파악할 때도 사용 가능하다.**
+- is_thread: 해당 프로세스가 스레드인지 표시, **해당 변수는 thread가 main thread인지 아닌지 파악할 때도 사용된다.**
 - userStack: 스레드의 사용자 스택 주소를 저장
 - 스레드는 부모 프로세스의 자원을 공유하므로 pagetable, sz 등을 공유하도록 설계하였다.
 
@@ -424,19 +424,41 @@ int kill(int pid) {
 }
 ⋯
 ```
-main thread를 exit/kill하면 모든 child thread도 함께 종료되며 일반 thread를 exit/kill하면 해당 thread만 종료되도록 종료 전에 main thread인지 확인 후 main thread라면 
-### 8. scheduler() 수정
+main thread를 exit/kill하면 모든 child thread도 함께 종료되며 일반 thread를 exit/kill하면 해당 thread만 종료되도록 종료 전에 main thread인지 확인 후 main thread라면 모든 child를 찾아 killed를 1로 만든다.
+
+### 8. exec() 수정
 ```c
-//proc.c
+//exec.c
 ⋯
-### 9. scheduler() 수정
-```c
-//proc.c
+int exec(char *path, char **argv) {
+  // ... existing declarations ...
+  struct proc *p = myproc();
+  
+  // thread인 경우 exec을 허용하지 않음
+  if(p->is_thread) {
+    return -1;
+  }
+  
+  // 현재 프로세스의 모든 thread 종료
+  for(struct proc *t = proc; t < &proc[NPROC]; t++) {
+    if(t != p && t->parent == p && t->is_thread) {
+      acquire(&t->lock);
+      t->killed = 1;
+      if(t->state == SLEEPING)
+        t->state = RUNNABLE;
+      release(&t->lock);
+    }
+  }
 ⋯
-### 10. scheduler() 수정
-```c
-//proc.c
-⋯
+```
+exec() 실행 전에 현재 프로세스의 모든 thread들을 종료시키도록 수정
+
+### 9. thread_create() / thread_join()
+- thread_create()
+  - 페이지 정렬 및 guard page를 위해 스택 2 페이지를 할당
+  - 페이지 경계에 맞게 stack을 정렬하여 clone()에 넘김 → 커널에서 sp로 사용됨
+  - 나중에 스택을 해제하기 위해 tid 기반으로 배열에 저장 *여기서 tid가 배열 인덱스로 쓰이기 때문에 clone이 반환하는 pid가 0 이상 100 미만이라는 보장이 있어야 함
+
 ---
 
 # 3. Result
