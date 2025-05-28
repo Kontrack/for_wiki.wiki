@@ -67,50 +67,29 @@ KERNBASE -->  +----------------------------------------+
 ```
 각 스레드는 독립적인 실행을 위해 자신만의 스택 영역을 가지며, 이는 guard page로 보호된다. 메인 스레드는 기존의 스택 영역을 사용하고, 추가로 생성되는 스레드들은 각각 PAGESIZE 크기의 새로운 스택 영역을 할당받는다. text, data, heap 영역은 모든 스레드가 공유하여 사용하며, 이를 통해 효율적인 메모리 관리와 스레드 간 통신이 가능해진다. 각 스레드의 스택은 스택 오버플로우를 방지하기 위해 guard page로 분리되어 있으며, 이는 스레드 간의 스택 침범을 막아준다.
 
-### 1. thread 구조
+### 1. Thread 구조
 - 파일: **proc.h**, **proc.c**
 - 프로세스 구조체(struct proc)에 스레드 관련 필드를 추가하여 구현하였다.
 - is_thread: 해당 프로세스가 스레드인지 표시
 - userStack: 스레드의 사용자 스택 주소를 저장
 - 스레드는 부모 프로세스의 자원을 공유하므로 pagetable, sz 등을 공유하도록 설계하였다.
 
-### 2. FCFS mode
-- default mode이며 creation time이 낮은 process를 우선적으로 처리한다. XV6의 process 생성 정책상 pid는 기존의 마지막 pid에 1을 더하여 정해지니 pid 더 낮은 pid를 가진 process가 더 이른 creation time 가진다고 판단하여 pid를 creation time 대신 사용하였다.
-- timer interrupt의 영향을 받지 않고 한 번 수행한 일을 terminate 또는 자발적 yield/sleep 할 때 까지 처리한다.
-- 여기서 자발적 yield같은 경우는 pid가 더 낮은 process들에게 우선적으로 CPU 점유 기회를 주도록 설계하였다. 이에 따라 자신이 가장 낮은 pid를 가지는데 자발적 yield를 하면 다시 자신이 그 기회를 잡게 된다.
+### 2. clone
+부모 process로부터 새로운 스레드를 생성한다.
+- 부모 프로세스의 페이지 테이블을 공유
+- 독립적인 trapframe 할당
+- 사용자 스택은 인자로 받은 주소 사용
+- 시작 함수(fcn)와 인자(arg1, arg2)를 trapframe에 설정
 
-### 3. MLFQ mode
-- user가 mlfqmode()를 호출하여 FCFS=0이 되었을 경우 해당 스케줄러로 동작한다.
-- 총 3단계로 구성된 multilevel queue를 가지며, L0, L1은 RR방식으로, L2는 priority scheduling 방식으로 동작한다.
-- 모든 process는 최초에 L0단계의 queue로 들어간다.
-- L0에서는 1tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L1으로 강등된다.
-- L1에서는 3tick의 time quantum이 주어져 해당 기회 안에 일을 처리하지 못하면 L2으로 강등된다.
-- L2에서는 5tick의 time quantum이 주어지며 해당 기회 안에 일을 처리하지 못할 시 해당 process의 priority가 1감소한다. 이때 모든 process의 initial priority는 3이며 감소할 수 있는 priority의 최저는 0이다.
-- 매 50tick의 globaltick마다 모든 process의 level, tq, priority가 초기화된다.
+### 3. join
+스레드의 종료를 기다리고 자원을 회수한다.
+- 부모 프로세스는 자식 스레드가 ZOMBIE 상태가 될 때까지 대기
+- 종료된 스레드의 스택 주소를 반환하여 사용자가 해제할 수 있도록 함
+- 스레드 종료 시 공유 자원(페이지 테이블 등)은 마지막 스레드/프로세스가 정리
 
-### 4. timer interrrupt
-<img width="806" alt="image" src="https://github.com/user-attachments/assets/766f8fed-73c8-4546-990b-a1949dffccb5" />  
-
-- trap.c에서 매 100ms마다 tick을 올려주며 yield를 통해 timer interrupt를 발생시키는 것을 확인했다.
-- 이에 자발적 yield와 비자발적 yield(time out)을 구분짓기 위해 trap.c의 timer interrupt가 구현되어있는 부분에 PCB구조체의 yield라는 멤버변수 값을 1로 만들어주도록 코드를 수정하였다. PCB의 yield가 1이면 trap에서 yield를 호출한 것이므로 비자발적 yield이고 0이면 그 반대이다.
-- 이후 time out에 의한 yield 발생시만 해당 PCB의 tq를 1증가시켰다.
-
-```c
-//trap.c
-⋯
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2) {
-    p->yield = 1;
-    yield();
-  }
-⋯
-```
-
-### 5. print queue list
-<img width="291" alt="image" src="https://github.com/user-attachments/assets/ece69f82-d968-4559-9495-55305cf1869e" /> 
-
-- MLFQ에서 매 tick마다 각 level의 queue 상태를 확인하기 위해 mlfq_print_queues()라는 함수를 구현하여 runnable process가 있는 매 tick마다 모든 level의 queue를 print해 debugging시 올바른 스케줄링이 일어나고 있는지 쉽게 눈으로 확인할 수 있도록 하였다.
-- **개인적 debugging을 위해 구현한 함수이기 때문에 제출 코드에서는 스케줄러에서 해당 print문을 주석처리하여 disable시켰다.**
+### 4. 메모리 관리
+- growproc(): 메모리 크기 변경 시 모든 스레드가 공유하도록 수정
+- freeproc(): 스레드 종료 시 공유 자원은 보존하도록 수정
 
 ---
 
