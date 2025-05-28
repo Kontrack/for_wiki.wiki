@@ -587,3 +587,56 @@ Test 6:
 1. Thread가 종료될 때 페이지 테이블을 해제하려 시도
 2. 다른 Thread들이 여전히 같은 페이지 테이블을 사용 중인 상태
 3. 공유된 페이지 테이블을 중복 해제하려는 시도
+나같은 경우는 아직 남아있는 thread가 있는데도 불구하고 현재 종료중인 thread가 자원을 정리하며 공유중인 pagetable을 해제해버려서 발생하는 문제였다. 그렇기 때문에 마지막 thread나 main thread에 한해서 pagetable을 해제할 수 있도록 코드를 수정했더니 문제가 해결되었다.
+```c
+//proc.c
+⋯
+static void
+freeproc(struct proc* p)
+{
+  if(p->trapframe)
+    kfree((void*)p->trapframe);
+  if(p->pagetable)
+    proc_freepagetable(p->pagetable, p->sz);
+  p->pagetable = 0;
+  p->sz = 0;
+  p->trapframe = 0;
+  p->pid = 0;
+  p->parent = 0;
+  p->name[0] = 0;
+  p->chan = 0;
+  p->killed = 0;
+  p->xstate = 0;
+  p->state = UNUSED;
+}
+⋯
+```
+기존 freeproc()
+
+```c
+//proc.c
+⋯
+static void
+freeproc(struct proc* p)
+{
+  if(p->trapframe)
+    kfree((void*)p->trapframe);
+  if(p->pagetable && !p->is_thread) {  // 핵심 변경부분
+    proc_freepagetable(p->pagetable, p->sz);
+    p->pagetable = 0;
+    p->sz = 0;
+  }
+  p->trapframe = 0;
+  p->trapframe_va = 0;
+  p->pid = 0;
+  p->parent = 0;
+  p->name[0] = 0;
+  p->chan = 0;
+  p->killed = 0;
+  p->xstate = 0;
+  p->state = UNUSED;
+}
+⋯
+```
+수정된 freeproc()
+- 페이지 테이블 해제 조건에 !p->is_thread 추가
