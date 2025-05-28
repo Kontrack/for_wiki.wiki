@@ -457,416 +457,127 @@ exec() 실행 전에 현재 프로세스의 모든 thread들을 종료시키도�
 - thread_create()
   - 페이지 정렬 및 guard page를 위해 스택 2 페이지를 할당
   - 페이지 경계에 맞게 stack을 정렬하여 clone()에 넘김 → 커널에서 sp로 사용됨
-  - 나중에 스택을 해제하기 위해 tid 기반으로 배열에 저장 *여기서 tid가 배열 인덱스로 쓰이기 때문에 clone이 반환하는 pid가 0 이상 100 미만이라는 보장이 있어야 함
+  - 나중에 스택을 해제하기 위해 tid 기반으로 배열에 저장
+  - *여기서 tid가 배열 인덱스로 쓰이기 때문에 clone이 반환하는 pid가 0 이상 100 미만이라는 보장이 있어야 함
+
+- thread_join()
+  - join() 시스템 콜을 호출하여 종료된 스레드 하나를 기다림
+  - 스레드가 종료되면 해당 스택 포인터를 stack 인자에 넘겨줌
+  - 이후 종료된 스레드가 없다면 -1 리턴
+  - 종료된 스레드가 있다면 stack 메모리 해제 및 종료된 스레드의 tid 반환
 
 ---
 
 # 3. Result
-## 0. 기존 scheduler
 ```linux
 xv6 kernel is booting
 
 init: starting sh
-$ test
-FCFS & MLFQ test start
+$ thread_test
 
-[Test 1] FCFS Queue Execution Order
-Process 4 is running
-Process 5 is running
-Process 6 is running
-Process 7 is running
-Process 4 finished (total = 100000)
-Process 6 finished (total = 100000)
-ProcesProcess 5 finished (total = 100000)
-s 7 finished (total = 100000)
-[Test 1] FCFS Test Finished
+[TEST#1]
+Thread 0 start
+Thread 1 start
+Thread 1 end
+Thread 2 start
+Thread 2 end
+Thread 3 start
+Thread 3 end
+Thread 4 start
+Thread 4 end
+Thread 0 end
+TEST#1 Passed
+
+[TEST#2]
+Thread 0 start, iter=0
+Thread 0 end
+Thread 1 start, iter=1000
+Thread 1 end
+Thread 2 start, iter=2000
+Thread 2 end
+Thread 3 start, iter=3000
+Thread 3 end
+Thread 4 start, iter=4000
+Thread 4 end
+TEST#2 Passed
+
+[TEST#3]
+Thread 0 start
+Thread 1 start
+Thread 2 start
+Thread 3 start
+Thread 4 start
+Child of thread 0 start
+Child of thread 1 start
+Child of thread 2 start
+Child of thread 3 start
+Child of thread 4 start
+Child of thread 0 end
+Child of thread 1 end
+Child of thread 2 end
+Child of thread 3 end
+Child of thread 4 end
+Thread 0 end
+Thread 1 end
+Thread 2 end
+Thread 3 end
+Thread 4 end
+TEST#3 Passed
+
+[TEST#4]
+Thread 0 sbrk: old break = 0x0000000000015000
+Thread 0 sbrk: increased break by 14000
+new break = 0x0000000000029010
+Thread 1 size = 0x0000000000029010
+Thread 2 size = 0x0000000000029010
+Thread 3 size = 0x0000000000029010
+Thread 4 size = 0x0000000000029010
+Thread 0 sbrk: free memory
+Thread 0 end
+Thread 1 end
+Thread 2 end
+Thread 3 end
+Thread 4 end
+TEST#4 Passed
+
+[TEST#5]
+Thread 0 start, pid 29
+Thread 1 start, pid 29
+Thread 2 start, pid 29
+Thread 3 start, pid 29
+Thread 4 start, pid 29
+Thread 0 end
+TEST#5 Passed
+
+[TEST#6]
+Thread 0 start
+Thread 1 start
+Thread 2 start
+Thread 3 start
+Thread 4 start
+Executing...
+Thread exec test 0
+TEST#6 Passed
+
+All tests passed. Great job!!
 ```
-- process가 switch되면 그때 CPU를 잡게된 process의 pid를 출력하도록 testc code를 설계했다.
-- RR방식이라 time quantum에 영향을 받는다. 한 process가 자신의 일을 끝마칠 때까지 CPU를 점유하고 있는 것이 아니라 번갈아가며 일을 수행하고 있는 것을 볼 수 있다.
+Test 1:
+- 모든 thread가 clone()에 의해 정상적으로 복제되었고 이후 exit(0) 하며 join()으로 정상적으로 회수되었다.
 
-## 1. [Test 1] FCFS Test
-```linux
-init: starting sh
-$ test
-FCFS & MLFQ test start
+Test 2:
+- 각 thread가 전역 배열 expected[]의 자신 인덱스만 증가시키는 것을 확인했다.
 
-[Test 1] FCFS Queue Execution Order
-Process 4 is running
-Process 4 finished (total = 100000)
-Process 5 is running
-Process 5 finished (total = 100000)
-Process 6 is running
-Process 6 finished (total = 100000)
-Process 7 is running
-Process 7 finished (total = 100000)
-[Test 1] FCFS Test Finished
+Test 3:
+- 각 스레드가 fork 한 자식은 부모의 trapframe, stack과 분리되어 메인 프로세스가 status == 2로 유지되었고 자식이 문제 없이 종료되었다.
 
-nothing has been changed *FCFC->FCFS
-successfully changed to MLFQ mode! *FCFC->MLFQ
-```
-- 한 process가 일을 다 끝마치고 나서야 process간 switch가 일어나는 것을 볼 수 있다.
-- 이후 있을 test를 위한 mlfqmode로의 switch도 정상작동한다.
+Test 4:
+- pagetable이 공유되므로 sbrk() 결과가 모든 thread에 반영되었다.
 
-## 2. [Test 2] MLFQ Test
-```linux
-[Test 2] MLFQ Scheduling
+Test 5:
+- main thread의 kill()에 의해 모든 thread가 정상적으로 killed 되었다.
 
-=== MLFQ Queue List ===
-Global tick: 0
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-|     8 | RUNNABLE   |        3 |   0 |
-|     9 | RUNNABLE   |        3 |   0 |
-|    10 | RUNNABLE   |        3 |   0 |
-|    11 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-⋯
-=== MLFQ Queue List ===
-Global tick: 49
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     8 | RUNNABLE   |        1 |   0 |
-|     9 | RUNNABLE   |        1 |   0 |
-|    10 | RUNNABLE   |        2 |   3 |
-|    11 | RUNNABLE   |        2 |   0 |
-+-------+------------+----------+-----+
-
-
-=== MLFQ Queue List === *priority boosting 발생
-Global tick: 50
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-|     8 | RUNNABLE   |        3 |   0 |
-|     9 | RUNNABLE   |        3 |   0 |
-|    10 | RUNNABLE   |        3 |   0 |
-|    11 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-⋯
-Process 9 (MLFQ L0-L2 hit count):
-L0: 10278
-L1: 25365
-L2: 64357
-⋯
-Process 10 (MLFQ L0-L2 hit count):
-L0: 8689
-L1: 29805
-L2: 61506
-⋯
-Process 8 (MLFQ L0-L2 hit count):
-L0: 9088
-L1: 18868
-L2: 72044
-⋯
-Process 11 (MLFQ L0-L2 hit count):
-L0: 7495
-L1: 24477
-L2: 68028
-
-=== MLFQ Queue List ===
-Global tick: 195
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
-[Test 2] MLFQ Test Finished
-
-nothing has been changed *MLFQ->MLFQ
-successfully changed to FCFS mode! *MLFQ->FCFS
-```
-- 확실히 process의 작업 종료 순서가 불규칙해졌다.
-- 처음에 모든 process가 정상적으로 L0으로 진입하였다.
-- 이후 자신의 tick을 모두 소진할 때마다 정상적으로 level이 내려가고 L2에서는 priority가 감소하는 것을 볼 수 있었다.
-- globaltick%50 = 0이 되자 priority boosting이 정상적으로 일어나는 것을 볼 수 있었다.
-- 최종적 queue상태는 모체 process(pid 3)만 runnable로 남아있는 것을 볼 수 있었다.
-- 모든 작업을 마치고 MLFQ->FCFS mode전환 test를 하기 위한 mode switching도 정상적으로 동작하였다.
-
-## 3. [Test 3] FCFS Test after mode switching
-```linux
-[Test 3] FCFS Queue Execution Order
-Process 12 is running
-Process 12 finished (total = 20000)
-Process 13 is running
-Process 13 finished (total = 20000)
-Process 14 is running
-Process 14 finished (total = 20000)
-Process 15 is running
-Process 15 finished (total = 20000)
-[Test 3] FCFS Test Finished
-successfully changed to MLFQ mode! *FCFS->MLFQ
-```
-- mode switching 후에도 FCFS 스케줄러는 정상적으로 작동하였다.
-
-## 4. [Test 4] voluntarilly yield/sleep & getlev
-```linux
-⋯
-=== MLFQ Queue List ===
-Global tick: 21
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-|    18 | SLEEPING   |        3 |   0 |
-|    16 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    17 | RUNNABLE   |        3 |   0 |
-|    19 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
-pid 17 yield
-level of process 17 before yield is 1
-
-=== MLFQ Queue List ===
-Global tick: 22
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-|    18 | SLEEPING   |        3 |   0 |
-|    16 | SLEEPING   |        3 |   0 |
-|    17 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    19 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-⋯
-=== MLFQ Queue List ===
-Global tick: 41
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    18 | RUNNABLE   |        3 |   0 |
-|    16 | RUNNABLE   |        3 |   1 |
-|    19 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
-pid 16 sleep
-level of process 16 before sleep is 1
-
-=== MLFQ Queue List ===
-Global tick: 42
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-|    16 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    18 | RUNNABLE   |        3 |   0 |
-|    19 | RUNNABLE   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-⋯
-```
-- pid 17이 자발적 yield를 하자 priority, tq가 초기화되고 다시 L0에 들어가 스케줄링 대상이 되는 것을 확인할 수 있었다. 이때 yield 전의 level을 getlev system call로 출력해보았을때도 1로 정상적으로 출력되었다.
-- pid 16이 sleep에 들어갔을 때도 정상적으로 PCB가 초기화되고 L0으로 들어가는 것을 볼 수 있었다.
-
-## 5. [Test 5] setpriority
-```linux
-⋯
-=== MLFQ Queue List ===
-Global tick: 188
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    20 | RUNNABLE   |        0 |   1 |
-|    21 | RUNNABLE   |        2 |   0 |
-|    22 | RUNNABLE   |        0 |   0 |
-|    23 | RUNNABLE   |        3 |   2 |
-+-------+------------+----------+-----+
-
-pid 23 priority changed to 3
-
-=== MLFQ Queue List ===
-Global tick: 189
-
---- Level 0 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|     1 | SLEEPING   |        3 |   0 |
-|     2 | SLEEPING   |        3 |   0 |
-|     3 | SLEEPING   |        3 |   0 |
-+-------+------------+----------+-----+
-
---- Level 1 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-| -     | -          | -        | -   |
-+-------+------------+----------+-----+
-
---- Level 2 ---
-+-------+------------+----------+-----+
-| PID   | State      | Priority | TQ  |
-+-------+------------+----------+-----+
-|    20 | RUNNABLE   |        0 |   1 |
-|    21 | RUNNABLE   |        2 |   0 |
-|    22 | RUNNABLE   |        0 |   0 |
-|    23 | RUNNABLE   |        3 |   3 |
-+-------+------------+----------+-----+
-⋯
-```
-- pid 23의 priority가 setpriority 이후 정상적으로 3으로 변경된 것을 확인하였다.
+Test 6:
+- exec()를 호출한 프로세스의 메모리와 모든 thread가 제거되고 새로운 프로그램(/thread_fcn)이 정상적으로 실행되었다.
 
 ---
 
