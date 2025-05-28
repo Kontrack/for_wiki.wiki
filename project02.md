@@ -119,47 +119,109 @@ struct proc {
 - is_thread: 해당 프로세스가 thread인지 일반 프로세스인지 구분하기 위한 플래그
 - userStack: thread의 user stack 주소를 저장하는 포인터입니다. join() 시에 stack 반환에 사용
 
+### 2. clone()
 ```c
 //proc.c
 ⋯
-static struct proc*
-allocproc(void)
-{
-  struct proc *p;
-
-  for(p = proc; p < &proc[NPROC]; p++) {
-    acquire(&p->lock);
-    if(p->state == UNUSED) {
-      goto found;
-    } else {
-      release(&p->lock);
-    }
+int clone(void(*fcn)(void*, void*), void* arg1, void* arg2, void* stack) {
+  struct proc* p = myproc();
+  struct proc* np;
+  
+  // 새로운 프로세스 할당
+  if ((np = allocproc()) == 0) {
+    return -1;
   }
-  return 0;
-
-found:
-  p->pid = allocpid();
-  p->state = USED;
-
-  // MLFQ 관련 필드 초기화
-  p->level = 0;        // L0에 배치
-  p->tq = 0;           // CPU 점유 tick 횟수 0
-  p->priority = 3;     // L2 priority는 3부터 시작
-  p->yield = 0;        // yield flag 초기화
+  
+  // thread 관련 설정
+  np->userStack = stack;
+  np->is_thread = 1;
+  
+  // 부모 프로세스 설정
+  acquire(&wait_lock);
+  np->parent = p;
+  np->sz = p->sz;
+  release(&wait_lock);
+  
+  // 페이지 테이블 공유
+  np->pagetable = p->pagetable;
+  
+  // trapframe 설정 - thread 시작점과 인자 설정
+  np->trapframe->sp = (uint64)stack + PGSIZE;
+  np->trapframe->epc = (uint64)fcn;
+  np->trapframe->a0 = (uint64)arg1;
+  np->trapframe->a1 = (uint64)arg2;
+  
+  np->state = RUNNABLE;
+  return np->pid;
+}
 ⋯
 ```
-- proc.c의 allocproc() 함수에서 초기 process의 priority는 3, 나머지 변수들은 0으로 초기화되며 MLFQ mode에서 FCFS mode로 전환될 때는 yield를 제외한 모든 멤버변수가 -1로 초기화된다.
 
-### 2. MLFQ 구조체
-```c
-//proc.h
-⋯
-struct mlfq {
-  struct proc* procs[NPROC];   // 현재 레벨에 들어있는 프로세스 배열
-};
 ```
-- 사실 구조체 멤버변수에 PCB 포인터 배열 하나만 들어갈 것이라면 굳이 구조체를 선언하지 않고 그냥 해당 변수타입에 대한 배열으로 선언해도 되지만 추후 확장성을 위해 mlfq라는 하나의 레벨에 해당하는 queue를 나타내는 구조체로 선언하였다.
-- proc.c에서 struct mlfq mlfq[3]; 를 선언해 3개의 level에 대한 queue를 생성하였다.
+struct proc* p = myproc();
+```
+현재 실행 중인 프로세스(= thread의 부모)를 가져옵니다.
+
+c
+복사
+편집
+struct proc* np;
+if ((np = allocproc()) == 0) return -1;
+새로운 프로세스를 할당합니다. np는 thread가 됩니다.
+
+실패 시 -1 반환
+
+🧵 Thread 전용 정보 설정
+c
+복사
+편집
+np->userStack = stack;
+np->is_thread = 1;
+이 thread가 사용할 user stack 포인터를 저장합니다.
+
+is_thread == 1로 설정하여 일반 프로세스와 구분
+
+👪 부모 프로세스 지정 및 크기 공유
+c
+복사
+편집
+acquire(&wait_lock);
+np->parent = p;
+np->sz = p->sz;
+release(&wait_lock);
+부모 프로세스를 p로 설정합니다.
+
+sz는 프로세스 전체 가상 주소 크기 → 모든 thread가 공유해야 하므로 복사
+
+🔁 페이지 테이블 공유
+c
+복사
+편집
+np->pagetable = p->pagetable;
+주소 공간을 공유하는 핵심 부분입니다.
+
+모든 thread가 같은 memory layout (text, data, heap)을 보게 됨
+
+🧠 Trapframe 설정 (user → kernel context)
+c
+복사
+편집
+np->trapframe->sp = (uint64)stack + PGSIZE;
+np->trapframe->epc = (uint64)fcn;
+np->trapframe->a0 = (uint64)arg1;
+np->trapframe->a1 = (uint64)arg2;
+sp: user stack의 top부터 시작 (상향 성장 모델)
+
+epc: thread의 진입점 함수 (fcn) 주소
+
+a0, a1: 해당 함수에 전달될 두 개의 인자 → RISC-V ABI 기반 (a0, a1 사용)
+
+🏃 스케줄러 준비
+c
+복사
+편집
+np->state = RUNNABLE;
+해당 스레드를 RUNNABLE 상태로 설정해 다음 스케줄링에서 선택될 수 있도록 함
 
 ### 3. yield / getlev / setpriority
 ```c
