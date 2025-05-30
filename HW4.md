@@ -287,82 +287,262 @@ case S2_RTYPE_EXEC: {
 - S2_JR: 레지스터에 저장된 주소로 jump
 
 ## 2. CTRL.cpp 분석
-
-### 2.1 명령어 분석
+1. Instruction 분석
 ```cpp
 void CTRL::splitInst(uint32_t inst, ParsedInst* parsed_inst) {
-    parsed_inst->opcode = (inst >> 26) & 0x3F;
-    parsed_inst->rs = (inst >> 21) & 0x1F;
-    parsed_inst->rt = (inst >> 16) & 0x1F;
-    parsed_inst->rd = (inst >> 11) & 0x1F;
-    parsed_inst->shamt = (inst >> 6) & 0x1F;
-    parsed_inst->funct = inst & 0x3F;
-    parsed_inst->immi = inst & 0xFFFF;
-    parsed_inst->immj = inst & 0x3FFFFFF;
+	parsed_inst->opcode = (inst >> 26) & 0x3F;
+	parsed_inst->rs = (inst >> 21) & 0x1F;
+	parsed_inst->rt = (inst >> 16) & 0x1F;
+	parsed_inst->rd = (inst >> 11) & 0x1F;
+	parsed_inst->shamt = (inst >> 6) & 0x1F;
+	parsed_inst->funct = inst & 0x3F;
+	parsed_inst->immi = inst & 0xFFFF;
+	parsed_inst->immj = inst & 0x3FFFFFF;
 }
 ```
+- 32비트 MIPS 명령어를 각 필드로 분리
+- opcode (31-26비트): 명령어 종류 식별 (6비트)
+- rs (25-21비트): 첫 번째 소스 레지스터 (5비트)
+- rt (20-16비트): 두 번째 소스 레지스터 또는 목적지 (5비트)
+- rd (15-11비트): 목적지 레지스터 (R-type용, 5비트)
+- shamt (10-6비트): 시프트 양 (5비트)
+- funct (5-0비트): 함수 코드 (R-type용, 6비트)
+- immi: I-type 명령어용 immediate 값 (16비트)
+- immj: J-type 명령어용 jump target (26비트)
 
-- **명령어 필드 분석**
-  - opcode (31-26비트): 명령어 종류
-  - rs (25-21비트): 첫 번째 소스 레지스터
-  - rt (20-16비트): 두 번째 소스/목적지 레지스터
-  - rd (15-11비트): 목적지 레지스터
-  - shamt (10-6비트): 시프트 양
-  - funct (5-0비트): 함수 코드
-  - immediate 값 추출
-
-### 2.2 상태 전이 로직
+2. 다음 상태 결정
 ```cpp
 State CTRL::nextState(State current, const ParsedInst& inst) {
-    switch (current) {
-    case S0_IFETCH:
-        return S1_IDECODE;
-    case S1_IDECODE:
-        switch (inst.opcode) {
-        case OP_RTYPE:
-            if (inst.funct == FUNCT_JR) return S2_JR;
-            else return S2_RTYPE_EXEC;
-        // ... 다른 케이스들
-        }
-    }
+	switch (current) {
+	case S0_IFETCH:
+		return S1_IDECODE;
+
+	case S1_IDECODE:
+		switch (inst.opcode) {
+		case OP_RTYPE:
+			if (inst.funct == FUNCT_JR) return S2_JR;
+			else return S2_RTYPE_EXEC;
+		case OP_LW: return S2_LW_ADDR;
+		case OP_SW: return S2_SW_ADDR;
+		case OP_BEQ:
+		case OP_BNE: return S2_BRANCH_COMP;
+		case OP_J: return S2_JUMP;
+		case OP_JAL: return S2_JAL_SAVE;
+		case OP_ADDIU:
+		case OP_ANDI:
+		case OP_ORI:
+		case OP_XORI:
+		case OP_SLTI:
+		case OP_SLTIU:
+		case OP_LUI: return S2_ITYPE_EXEC;
+		default:
+			cerr << "[CTRL] INVALID OPCODE: " << hex << inst.opcode << endl;
+			status = INVALID_INST;
+			return S0_IFETCH;
+		}
+
+```
+- 현재 상태와 명령어를 기반으로 다음 상태 결정
+- IFETCH 상태 다음은 항상 IDECODE
+- IDECODE 상태에서는 opcode에 따라 다음 상태 결정:
+  - R-type: JR이면 S2_JR, 아니면 S2_RTYPE_EXEC
+  - Load/Store: 주소 계산 상태로
+  - 분기: 비교 상태로
+  - 점프: 각각의 점프 처리 상태로
+  - I-type: 즉시 실행 상태로
+
+```cpp
+	case S2_RTYPE_EXEC: return S3_RTYPE_WB;
+	case S2_ITYPE_EXEC: return S3_ITYPE_WB;
+	case S2_LW_ADDR: return S3_LW_MEM;
+	case S3_LW_MEM: return S4_LW_WB;
+	case S2_SW_ADDR: return S3_SW_MEM;
+	case S2_BRANCH_COMP: return S3_BRANCH_DECIDE;
+	case S2_JAL_SAVE: return S3_JAL_JUMP;
+
+	default:
+		return S0_IFETCH;
+	}
 }
 ```
+- 각 실행 단계 후의 다음 상태 정의
+- 대부분의 명령어는 실행 후 쓰기 단계로
+- 메모리 접근은 추가 단계 필요
+- 기본적으로 IFETCH로 돌아감
 
-- **상태 전이 결정**
-  - IFETCH → IDECODE
-  - IDECODE → 명령어 타입별 실행 상태
-  - 실행 상태 → 쓰기 또는 다음 단계
-
-### 2.3 제어 신호 생성
+3. control signal 설정
 ```cpp
 void CTRL::setControlSignals(State state, const ParsedInst& inst, Controls* c) {
-    // 제어 신호 초기화
-    c->ALUOp = 0;
-    c->ALUSrc = 0;
-    // ... 다른 신호들
-    
-    switch (state) {
-    case S0_IFETCH:
-        c->MemRead = 1;
-        c->IRWrite = 1;
-        // ... 다른 설정들
-    }
-}
+	c->ALUOp = 0;
+	c->ALUSrc = 0;
+	c->ALUSrcA = 0;
+	c->ALUSrcB = 0;
+	c->Branch = 0;
+	c->IorD = 0;
+	c->IRWrite = 0;
+	c->JR = 0;
+	c->Jump = 0;
+	c->MemRead = 0;
+	c->MemtoReg = 0;
+	c->MemWrite = 0;
+	c->PCSource = 0;
+	c->PCWrite = 0;
+	c->PCWriteCond = 0;
+	c->RegDst = 0;
+	c->RegWrite = 0;
+	c->SavePC = 0;
+	c->SignExtend = 0;
 ```
+- ALUOp: ALU 연산 종류
+- ALUSrc: ALU 입력 선택
+- ALUSrcA/B: ALU 입력 소스 선택
+- Branch: 분기 명령어 표시
+- IorD: 메모리 주소 선택
+- IRWrite: 명령어 레지스터 쓰기
+- JR/Jump: 점프 관련 제어
+- MemRead/Write: 메모리 접근 제어
+- MemtoReg: 레지스터 쓰기 데이터 선택
+- PCSource/Write: PC 제어
+- RegDst/Write: 레지스터 파일 제어
+- SignExtend: 부호 확장 제어
 
-- **제어 신호의 종류**
-  - ALU 관련: ALUOp, ALUSrc, ALUSrcA/B
-  - 메모리 관련: MemRead, MemWrite, IorD
-  - 레지스터 관련: RegWrite, RegDst
-  - PC 관련: PCWrite, PCSource
-  - 기타: Branch, Jump, SignExtend
+4. 각 상태별 control signal 설정
+```cpp
+	switch (state) {
+	case S0_IFETCH:
+		c->MemRead = 1;
+		c->IRWrite = 1;
+		c->PCWrite = 1;
+		c->IorD = 0;
+		c->ALUSrcA = 0;
+		c->ALUSrcB = 1;
+		c->ALUOp = ALU_ADDU;
+		c->PCSource = 0;
+		break;
 
-- **각 상태별 제어 신호**
-  - IFETCH: 명령어 읽기 관련 신호
-  - IDECODE: 명령어 해석 관련 신호
-  - 실행 상태: ALU 연산 관련 신호
-  - 메모리 접근: 메모리 제어 신호
-  - 쓰기 상태: 레지스터 쓰기 제어 신호
+	case S1_IDECODE:
+		c->ALUSrcA = 0;
+		c->ALUSrcB = 3;
+		c->ALUOp = ALU_ADDU;
+		break;
+```
+- IFETCH 상태:
+  - 메모리 읽기, IR 쓰기, PC 갱신 활성화
+  - ALU로 다음 PC 계산
+- IDECODE 상태:
+  - ALU 입력 설정 (branch 주소 계산용)
+
+5. R-type instruction 실행 제어
+```cpp
+	case S2_RTYPE_EXEC:
+		c->ALUSrcA = 1;
+		c->ALUSrcB = 0;
+		switch (inst.funct) {
+		case FUNCT_ADDU: c->ALUOp = ALU_ADDU; break;
+		case FUNCT_SUBU: c->ALUOp = ALU_SUBU; break;
+		case FUNCT_AND:  c->ALUOp = ALU_AND;  break;
+		case FUNCT_OR:   c->ALUOp = ALU_OR;   break;
+		case FUNCT_XOR:  c->ALUOp = ALU_XOR;  break;
+		case FUNCT_NOR:  c->ALUOp = ALU_NOR;  break;
+		case FUNCT_SLT:  c->ALUOp = ALU_SLT;  break;
+		case FUNCT_SLTU: c->ALUOp = ALU_SLTU; break;
+		case FUNCT_SLL:  c->ALUOp = ALU_SLL;  break;
+		case FUNCT_SRA:  c->ALUOp = ALU_SRA;  break;
+		case FUNCT_SRL:  c->ALUOp = ALU_SRL;  break;
+		default:
+			status = UNSUPPORTED_ALU;
+			break;
+		}
+		break;
+```
+- ALU 입력을 레지스터 값으로 설정
+- funct 필드에 따라 ALU 연산 설정
+
+6. 나머지 상태들 제어
+```cpp
+	case S3_RTYPE_WB:
+		c->RegDst = 1;
+		c->RegWrite = 1;
+		c->MemtoReg = 0;
+		break;
+
+	case S2_ITYPE_EXEC:
+		c->ALUSrcA = 1;
+		c->ALUSrcB = 2;  // imm
+		c->SignExtend = (inst.opcode != OP_ANDI && inst.opcode != OP_ORI && inst.opcode != OP_XORI);
+		switch (inst.opcode) {
+		case OP_ADDIU: c->ALUOp = ALU_ADDU; break;
+		case OP_ANDI:  c->ALUOp = ALU_AND; break;
+		case OP_ORI:   c->ALUOp = ALU_OR; break;
+		case OP_XORI:  c->ALUOp = ALU_XOR; break;
+		case OP_SLTI:  c->ALUOp = ALU_SLT; break;
+		case OP_SLTIU: c->ALUOp = ALU_SLTU; break;
+		case OP_LUI:   c->ALUOp = ALU_LUI; break;
+		}
+		break;
+
+	case S3_ITYPE_WB:
+		c->RegDst = 0;
+		c->RegWrite = 1;
+		c->MemtoReg = 0;
+		break;
+
+	case S2_LW_ADDR:
+	case S2_SW_ADDR:
+		c->ALUSrcA = 1;
+		c->ALUSrcB = 2;
+		c->ALUOp = ALU_ADDU;
+		break;
+
+	case S3_LW_MEM:
+		c->MemRead = 1;
+		c->IorD = 1;
+		break;
+
+	case S4_LW_WB:
+		c->RegDst = 0;
+		c->RegWrite = 1;
+		c->MemtoReg = 1;
+		break;
+
+	case S3_SW_MEM:
+		c->MemWrite = 1;
+		c->IorD = 1;
+		break;
+
+	case S2_BRANCH_COMP:
+		c->ALUSrcA = 1;
+		c->ALUSrcB = 0;
+		c->ALUOp = (inst.opcode == OP_BEQ) ? ALU_EQ : ALU_NEQ;
+		break;
+
+	case S3_BRANCH_DECIDE:
+		c->PCWriteCond = 1;
+		c->PCSource = 1;
+		break;
+
+	case S2_JUMP:
+	case S3_JAL_JUMP:
+		c->PCWrite = 1;
+		c->PCSource = 2;
+		break;
+
+	case S2_JAL_SAVE:
+		c->RegWrite = 1;
+		c->SavePC = 1;
+		break;
+
+	case S2_JR:
+		c->PCWrite = 1;
+		c->PCSource = 3;
+		c->JR = 1;
+		break;
+```
+- R-type 쓰기: rd 레지스터에 ALU 결과 저장
+- I-type 실행: immediate 값과 레지스터 연산
+- Load/Store: 메모리 주소 계산과 접근
+- 분기: 조건 비교와 PC 갱신
+- 점프: PC 갱신과 리턴 주소 저장
 
 ## 2. verilog에서 구현
 ### • CTRL.v
