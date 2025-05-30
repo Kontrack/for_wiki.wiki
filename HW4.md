@@ -17,10 +17,10 @@
 - I-format instruction에서 address는 16bit이기 때문에 부호를 유지한 채로 32bit로 확장해줄 필요가 있었다.
 
 ## 2. FSM
-- S0_IFETCH:
+1. S0_IFETCH:
   - 동작: IR ← Memory[PC], PC ← PC + 4
   - 전이: 무조건 S1_IDECODE로
-- S1_IDECODE:
+2. S1_IDECODE:
   - 동작: A ← Reg[rs], B ← Reg[rt]
   - 전이 조건: opcode에 따라 다른 상태로
     - R-type → S2_RTYPE_EXEC
@@ -30,18 +30,18 @@
     - JR → S2_JR
     - LW → S2_LW_ADDR
     - SW → S2_SW_ADDR
-- 각 실행 상태:
+3. 각 실행 상태:
   - S2_RTYPE_EXEC: ALUOut ← ALU(A,B)
   - S2_ITYPE_EXEC: ALUOut ← ALU(A,imm)
   - S2_BRANCH_COMP: ALUOut ← ALU(A,B) (EQ/NEQ 비교)
   - S2_JAL_SAVE: Reg[31] ← PC + 4
   - S2_JR: PC ← A
-- 메모리 접근 상태:
+4. 메모리 접근 상태:
   - S2_LW_ADDR: ALUOut ← A + SignExt(imm)
   - S3_LW_MEM: MDR ← Memory[ALUOut]
   - S2_SW_ADDR: ALUOut ← A + SignExt(imm)
   - S3_SW_MEM: Memory[ALUOut] ← B
-- Write-Back 상태:
+5. Write-Back 상태:
   - S3_RTYPE_WB: Reg[rd] ← ALUOut
   - S3_ITYPE_WB: Reg[rt] ← ALUOut
   - S4_LW_WB: Reg[rt] ← MDR
