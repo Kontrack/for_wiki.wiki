@@ -57,28 +57,8 @@
 # 2. Implement
 
 ## 1. cpp에서 구현
-### • CTRL.cpp
-# 멀티사이클 CPU 구현 분석
-
-## 1. CPU.cpp 분석
-
-### 1.1 기본 구조 및 초기화
-```cpp
-#include <iomanip>
-#include <iostream>
-#include "CPU.h"
-#include "globals.h"
-
-#define VERBOSE 0
-```
-
-- **포함된 헤더 파일의 역할**
-  - iomanip: 입출력 조작을 위한 헤더
-  - iostream: 기본 입출력을 위한 헤더
-  - CPU.h: CPU 클래스 선언이 있는 헤더
-  - globals.h: 전역 상수와 타입 정의가 있는 헤더
-
-### 1.2 CPU 초기화
+### • CPU.cpp
+1. CPU 초기화
 ```cpp
 void CPU::init(string inst_file) {
     rf.init(false);
@@ -88,15 +68,15 @@ void CPU::init(string inst_file) {
     status = CONTINUE;
 }
 ```
+- 기본 생성자는 비어있음
+- init 함수는 CPU의 초기 상태를 설정:
+  - rf.init(false): 레지스터 파일 초기화
+  - mem.load(inst_file): 메모리에 명령어 파일 로드
+  - PC = 0: 프로그램 카운터 초기화
+  - state = S0_IFETCH: 초기 상태를 명령어 페치로 설정
+  - status = CONTINUE: CPU 실행 상태를 정상 실행으로 설정
 
-- **초기화 함수의 주요 동작**
-  - 레지스터 파일(rf) 초기화
-  - 메모리(mem)에 명령어 파일 로드
-  - 프로그램 카운터(PC) 0으로 초기화
-  - 초기 상태를 S0_IFETCH로 설정
-  - CPU 상태를 CONTINUE로 설정
-
-### 1.3 명령어 페치 단계
+2. Instruction Fetch
 ```cpp
 case S0_IFETCH: {
     mem.memAccess(PC, &IR, 0, 1, 0); // MemRead
@@ -106,13 +86,16 @@ case S0_IFETCH: {
     break;
 }
 ```
+- mem.memAccess: 메모리에서 명령어 읽기
+  - PC: 읽을 메모리 주소
+  - &IR: 읽은 데이터를 저장할 명령어 레지스터
+  - 0: 쓰기 데이터 (읽기만 하므로 0)
+  - 1: MemRead 신호
+  - 0: MemWrite 신호
+- PC를 4만큼 증가 (다음 명령어 주소)
+- 다음 상태 결정
 
-- **페치 단계 동작**
-  - 메모리에서 명령어 읽기 (mem.memAccess)
-  - PC를 4만큼 증가 (다음 명령어 주소)
-  - 다음 상태 결정
-
-### 1.4 명령어 해독 단계
+3. Instruction Decode
 ```cpp
 case S1_IDECODE: {
     ctrl.splitInst(IR, &parsed_inst);
@@ -124,14 +107,12 @@ case S1_IDECODE: {
     break;
 }
 ```
+- ctrl.splitInst: 명령어(IR)를 각 필드로 분석
+- rf.read: 레지스터 파일에서 rs와 rt 레지스터 값을 읽음
+- A와 B 레지스터에 읽은 값 저장
+- 다음 상태 결정
 
-- **해독 단계 동작**
-  - 명령어(IR)를 각 필드로 분석
-  - 레지스터 파일에서 rs와 rt 값 읽기
-  - A와 B 레지스터에 값 저장
-  - 다음 상태 결정
-
-### 1.5 R-type 명령어 실행
+4. R-type Instruction 실행
 ```cpp
 case S2_RTYPE_EXEC: {
     uint32_t result;
@@ -141,30 +122,169 @@ case S2_RTYPE_EXEC: {
     break;
 }
 ```
+- alu.compute: ALU 연산 수행
+  - A: 첫 번째 피연산자
+  - B: 두 번째 피연산자
+  - shamt: shift amount (시프트 연산에 사용)
+  - ALUOp: 수행할 연산 종류
+  - result: 연산 결과
+- ALUOut에 결과 저장
+- 다음 상태 결정
 
-- **R-type 실행 단계**
-  - ALU 연산 수행
-  - 연산 결과를 ALUOut에 저장
-  - 다음 상태 결정
-
-### 1.6 메모리 접근 명령어 (Load/Store)
+5. R-type Instruction 쓰기
 ```cpp
-case S2_LW_ADDR:
-case S2_SW_ADDR: {
-    uint32_t imm_ext;
-    ctrl.signExtend(parsed_inst.immi, 1, &imm_ext);
-    uint32_t result;
-    alu.compute(A, imm_ext, 0, controls.ALUOp, &result);
-    ALUOut = result;
-    state = ctrl.nextState(state, parsed_inst);
-    break;
-}
+    case S3_RTYPE_WB: {
+        uint32_t dst = parsed_inst.rd;
+        rf.write(dst, ALUOut, controls.RegWrite);
+        state = S0_IFETCH;
+        break;
+    }
 ```
+- rd 레지스터를 목적지로 설정
+- rf.write: 레지스터 파일에 결과 쓰기
+  - dst: 목적지 레지스터 번호
+  - ALUOut: 쓸 데이터
+  - RegWrite: 쓰기 제어 신호
+- 다음 상태를 IFETCH로 설정
 
-- **주소 계산 단계**
-  - immediate 값 부호 확장
-  - 베이스 주소와 오프셋 더하기
-  - 결과 주소를 ALUOut에 저장
+6. I-type Instruction 실행
+```cpp
+    case S2_ITYPE_EXEC: {
+        uint32_t imm_ext;
+        ctrl.signExtend(parsed_inst.immi, controls.SignExtend, &imm_ext);
+        uint32_t result;
+        alu.compute(A, imm_ext, 0, controls.ALUOp, &result);
+        ALUOut = result;
+        state = ctrl.nextState(state, parsed_inst);
+        break;
+    }
+```
+- ctrl.signExtend: immediate 값의 부호 확장
+- ALU 연산 수행 (A와 확장된 immediate 값 사용)
+- 결과를 ALUOut에 저장
+
+7. I-type Instruction 쓰기
+```cpp
+    case S3_ITYPE_WB: {
+        rf.write(parsed_inst.rt, ALUOut, controls.RegWrite);
+        state = S0_IFETCH;
+        break;
+    }
+```
+- rt 레지스터에 결과 쓰기
+- IFETCH 상태로 돌아가기
+
+8. Load/Store 주소 계산
+```cpp
+    case S2_LW_ADDR:
+    case S2_SW_ADDR: {
+        uint32_t imm_ext;
+        ctrl.signExtend(parsed_inst.immi, 1, &imm_ext);
+        uint32_t result;
+        alu.compute(A, imm_ext, 0, controls.ALUOp, &result);
+        ALUOut = result;
+        state = ctrl.nextState(state, parsed_inst);
+        break;
+    }
+```
+- Load와 Store 명령어의 메모리 주소 계산
+- immediate 값을 부호 확장
+- 베이스 주소(A)와 오프셋(imm_ext)을 더해 최종 주소 계산
+
+9. Load memory access
+```cpp
+    case S3_LW_MEM: {
+        cerr << "[CPU] ALUOut (byte addr): " << hex << ALUOut << endl;
+        mem.memAccess(ALUOut, &MDR, 0, controls.MemRead, 0);
+        if (status != CONTINUE) return 0;
+        state = ctrl.nextState(state, parsed_inst);
+        break;
+    }
+```
+- 계산된 주소(ALUOut)에서 데이터 읽기
+- 읽은 데이터를 MDR(Memory Data Register)에 저장
+
+10. Load write
+```cpp
+    case S4_LW_WB: {
+        rf.write(parsed_inst.rt, MDR, controls.RegWrite);
+        state = S0_IFETCH;
+        break;
+    }
+```
+- MDR의 데이터를 rt 레지스터에 쓰기
+
+11. Store memory access
+```cpp
+    case S3_SW_MEM: {
+        mem.memAccess(ALUOut, nullptr, B, 0, controls.MemWrite);
+        if (status != CONTINUE) return 0;
+        state = S0_IFETCH;
+        break;
+    }
+```
+- 계산된 주소(ALUOut)에 데이터(B) 쓰기
+
+12. branch 비교
+```cpp
+    case S2_BRANCH_COMP: {
+        uint32_t result;
+        alu.compute(A, B, 0, controls.ALUOp, &result);
+        ALUOut = result;
+        state = ctrl.nextState(state, parsed_inst);
+        break;
+    }
+```
+- 두 레지스터 값(A, B) 비교
+- 비교 결과를 ALUOut에 저장
+
+13. branch 결정
+```cpp
+    case S3_BRANCH_DECIDE: {
+        if (ALUOut == 1) {
+            uint32_t imm_ext;
+            ctrl.signExtend(parsed_inst.immi, 1, &imm_ext);
+            PC = PC + (static_cast<int32_t>(imm_ext) << 2);
+        }
+        state = S0_IFETCH;
+        break;
+    }
+```
+- 비교 결과가 참이면 분기 수행
+- immediate 값을 부호 확장하고 4를 곱해 오프셋 계산
+- PC에 오프셋 더하기
+
+14. Jump
+```cpp
+    case S2_JUMP: {
+        PC = (PC & 0xf0000000) | (parsed_inst.immj << 2);
+        state = S0_IFETCH;
+        break;
+    }
+
+    case S2_JAL_SAVE: {
+        rf.write(31, PC, controls.RegWrite); // Save return address
+        state = ctrl.nextState(state, parsed_inst);
+        break;
+    }
+
+    case S3_JAL_JUMP: {
+        PC = (PC & 0xf0000000) | (parsed_inst.immj << 2);
+        state = S0_IFETCH;
+        break;
+    }
+
+    case S2_JR: {
+        PC = A;
+        state = S0_IFETCH;
+        break;
+    }
+```
+- S2_JUMP: 직접 jump 수행
+- PC의 상위 4비트 유지, 하위 28비트를 target 주소로 설정
+- S2_JAL_SAVE: 리턴 주소를 $ra에 저장
+- S3_JAL_JUMP: JAL의 jump 수행
+- S2_JR: 레지스터에 저장된 주소로 jump
 
 ## 2. CTRL.cpp 분석
 
