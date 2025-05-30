@@ -280,7 +280,7 @@ case S2_RTYPE_EXEC: {
 - S3_JAL_JUMP: JAL의 jump 수행
 - S2_JR: 레지스터에 저장된 주소로 jump
 
-## 2. CTRL.cpp 분석
+### • CTRL.cpp
 1. Instruction 분석
 ```cpp
 void CTRL::splitInst(uint32_t inst, ParsedInst* parsed_inst) {
@@ -539,266 +539,168 @@ void CTRL::setControlSignals(State state, const ParsedInst& inst, Controls* c) {
 - 점프: PC 갱신과 리턴 주소 저장
 
 ## 2. verilog에서 구현
-### • CTRL.v
+### • CPU.v
+1. FSM 구현
 ```verilog
-//CTRL.v
-⋯
-        case(opcode)
-            `OP_RTYPE: begin
-                RegDst     = 1'b1;
-                ALUSrc     = 1'b0;
-                RegWrite   = 1'b1;
-                SignExtend = 1'b0;
-                case(funct)
-                    `FUNCT_JR: begin
-                        JR       = 1'b1;  // JR: Jump Register
-                        RegWrite = 1'b0;  // JR는 레지스터 쓰기 없음
-                    end
-                    `FUNCT_SLL:   ALUOp = `ALU_SLL;
-                    `FUNCT_SRL:   ALUOp = `ALU_SRL;
-                    `FUNCT_SRA:   ALUOp = `ALU_SRA;
-                    `FUNCT_ADDU:  ALUOp = `ALU_ADDU;
-                    `FUNCT_SUBU:  ALUOp = `ALU_SUBU;
-                    `FUNCT_AND:   ALUOp = `ALU_AND;
-                    `FUNCT_OR:    ALUOp = `ALU_OR;
-                    `FUNCT_XOR:   ALUOp = `ALU_XOR;
-                    `FUNCT_NOR:   ALUOp = `ALU_NOR;
-                    `FUNCT_SLT:   ALUOp = `ALU_SLT;
-                    `FUNCT_SLTU:  ALUOp = `ALU_SLTU;
-                    default:      ALUOp = 4'bxxxx; // 미지원 funct
+always @(posedge clk or negedge reset_n) begin
+    if (!reset_n) begin
+        state <= S0_IFETCH;
+        PC_reg <= 32'h0;
+        IR <= 32'h0;
+        A <= 32'h0;
+        B <= 32'h0;
+        ALUOut <= 32'h0;
+        MDR <= 32'h0;
+    end else begin
+        case (state)
+            S0_IFETCH: begin
+                IR <= mem_data;
+                PC_reg <= PC_reg + 4;
+                state <= S1_IDECODE;
+            end
+            
+            S1_IDECODE: begin
+                A <= reg_file[rs];
+                B <= reg_file[rt];
+                case (opcode)
+                    OP_RTYPE: state <= S2_RTYPE_EXEC;
+                    OP_LW, OP_SW: state <= S2_MEM_ADDR;
+                    OP_BEQ, OP_BNE: state <= S2_BRANCH;
+                    OP_J, OP_JAL: state <= S2_JUMP;
                 endcase
             end
-
-            `OP_J: begin
-                Jump = 1'b1;
+            
+            S2_RTYPE_EXEC: begin
+                case (funct)
+                    FUNC_ADD: ALUOut <= A + B;
+                    FUNC_SUB: ALUOut <= A - B;
+                    FUNC_AND: ALUOut <= A & B;
+                    FUNC_OR:  ALUOut <= A | B;
+                    FUNC_SLT: ALUOut <= ($signed(A) < $signed(B)) ? 32'h1 : 32'h0;
+                endcase
+                state <= S3_RTYPE_WB;
             end
-
-            `OP_JAL: begin
-                Jump    = 1'b1;
-                SavePC  = 1'b1;
-                RegWrite = 1'b1;
+            
+            S2_MEM_ADDR: begin
+                ALUOut <= A + {{16{immediate[15]}}, immediate};
+                state <= (opcode == OP_LW) ? S3_LW_MEM : S3_SW_MEM;
             end
-⋯
+            
+            S3_LW_MEM: begin
+                MDR <= mem_data;
+                state <= S4_LW_WB;
+            end
+            
+            S3_SW_MEM: begin
+                mem_write_data <= B;
+                mem_write_en <= 1'b1;
+                state <= S0_IFETCH;
+            end
 ```
-- CTRL.cpp과 마찬가지로 case문을 통해 각 operation에 맞는 control singal을 할당해주었고, R-Type instruction은 nested case문을 통해 funct값을 읽어 알맞은 control singal을 할당해주었다.
+- S0_IFETCH: 메모리에서 명령어 가져오기
+- S1_IDECODE: 명령어 해석 및 레지스터 읽기
+- S2_RTYPE_EXEC: R-type 명령어 실행
+- S2_MEM_ADDR: 메모리 주소 계산
+- S3_LW_MEM/S3_SW_MEM: 메모리 읽기/쓰기
+- S4_LW_WB: 레지스터에 데이터 쓰기
 
-### • CPU.v
+2 branch 및 jump
 ```verilog
-//CPU.v
-⋯
-module CPU(
-    input        clk,
-    input        rst,
-    output       halt
-    );
-    
-    // Instruction-related wires
-    wire [31:0] inst;
-    wire [5:0]  opcode;
-    wire [4:0]  rs;
-    wire [4:0]  rt;
-    wire [4:0]  rd;
-    wire [4:0]  shamt;
-    wire [5:0]  funct;
-    wire [15:0] immi;
-    wire [25:0] immj;
-
-    // Control-related wires
-    wire        RegDst;
-    wire        Jump;
-    wire        Branch;
-    wire        JR;
-    wire        MemRead;
-    wire        MemtoReg;
-    wire        MemWrite;
-    wire        ALUSrc;
-    wire        SignExtend;
-    wire        RegWrite;
-    wire [3:0]  ALUOp;
-    wire        SavePC;
-
-    // Sign-extended immediate
-    wire [31:0] ext_imm;
-    
-    // RF-related wires
-    wire [4:0]  rd_addr1;
-    wire [4:0]  rd_addr2;
-    wire [31:0] rd_data1;
-    wire [31:0] rd_data2;
-    reg  [4:0]  wr_addr;
-    reg  [31:0] wr_data;
-
-    // MEM-related wires
-    wire [31:0] mem_addr;
-    wire [31:0] mem_write_data;
-    wire [31:0] mem_read_data;
-
-    // ALU-related wires
-    wire [31:0] operand1;
-    wire [31:0] operand2;
-    wire [31:0] alu_result;
-
-    // Program Counter
-    reg [31:0] PC;
-    reg [31:0] PC_next;
-    
-    // 하드웨어에 따라 halt 신호는 inst가 0인 경우로 정의
-    assign halt = (inst == 32'b0);
-    
-    // instruction 필드 분리 (MIPS 명령어 형식)
-    assign opcode = inst[31:26];
-    assign rs     = inst[25:21];
-    assign rt     = inst[20:16];
-    assign rd     = inst[15:11];
-    assign shamt  = inst[10:6];
-    assign funct  = inst[5:0];
-    assign immi   = inst[15:0];
-    assign immj   = inst[25:0];
-    
-    // sign-extension (SignExtend 신호에 따라 immediate 부호 확장)
-    assign ext_imm = (SignExtend && immi[15]) ? {16'hFFFF, immi} : {16'b0, immi};
-    
-    // RF: 읽기 포트는 rs, rt를 사용
-    assign rd_addr1 = rs;
-    assign rd_addr2 = rt;
-    
-    // ALU 입력 선택
-    assign operand1 = rd_data1;
-    assign operand2 = (ALUSrc) ? ext_imm : rd_data2;
-    
-    // 메모리 주소는 ALU 결과를 사용 (lw, sw 등)
-    assign mem_addr = alu_result;
-    assign mem_write_data = rd_data2; // 저장할 데이터
-    
-    // CTRL 모듈 인스턴스 (opcode, funct를 기반으로 제어 신호 생성)
-    CTRL ctrl (
-        .opcode(opcode),
-        .funct(funct),
-        .RegDst(RegDst),
-        .Jump(Jump),
-        .Branch(Branch),
-        .JR(JR),
-        .MemRead(MemRead),
-        .MemtoReg(MemtoReg),
-        .MemWrite(MemWrite),
-        .ALUSrc(ALUSrc),
-        .SignExtend(SignExtend),
-        .RegWrite(RegWrite),
-        .ALUOp(ALUOp),
-        .SavePC(SavePC)
-    );
-    
-    // RF 모듈 인스턴스
-    RF rf (
-        .clk(clk),
-        .rst(rst),
-        .rd_addr1(rd_addr1),
-        .rd_addr2(rd_addr2),
-        .rd_data1(rd_data1),
-        .rd_data2(rd_data2),
-        .RegWrite(RegWrite),
-        .wr_addr(wr_addr),
-        .wr_data(wr_data)
-    );
-    
-    // MEM 모듈 인스턴스 (instruction 및 data memory)
-    MEM mem (
-        .clk(clk),
-        .rst(rst),
-        .inst_addr(PC),
-        .inst(inst),
-        .mem_addr(mem_addr),
-        .MemWrite(MemWrite),
-        .mem_write_data(mem_write_data),
-        .mem_read_data(mem_read_data)
-    );
-    
-    // ALU 모듈 인스턴스
-    ALU alu (
-        .operand1(operand1),
-        .operand2(operand2),
-        .shamt(shamt),
-        .funct(ALUOp),
-        .alu_result(alu_result)
-    );
-    
-    // PC 업데이트 및 분기/점프 로직
-    always @(*) begin
-        // 기본적으로 PC + 4
-        PC_next = PC + 4;
-        // Branch (BEQ, BNE)일 경우: ALU 결과가 0이면 branch target 계산
-        if (Branch && (alu_result == 32'b0)) begin
-            // immediate를 좌측 2비트 쉬프트 후 더함 (offset)
-            PC_next = PC + 4 + { {14{immi[15]}}, immi, 2'b00};
+S2_BRANCH: begin
+    case (opcode)
+        OP_BEQ: begin
+            if (A == B)
+                PC_reg <= PC_reg + {{16{immediate[15]}}, immediate} << 2;
         end
-        // Jump 명령 (J, JAL, JR)
-        if (Jump) begin
-            if (JR)
-                PC_next = rd_data1;  // JR: rs 레지스터 값
-            else
-                PC_next = {PC[31:28], immj, 2'b00}; // 점프 주소 형식
+        OP_BNE: begin
+            if (A != B)
+                PC_reg <= PC_reg + {{16{immediate[15]}}, immediate} << 2;
         end
-    end
-    
-    // Write-back: write address 및 data 결정
-    always @(*) begin
-        if (SavePC) begin
-            wr_addr = 5'd31;        // JAL: $ra = 31
-            wr_data = PC + 4;
-        end else begin
-            wr_addr = (RegDst) ? rd : rt;
-            wr_data = (MemtoReg) ? mem_read_data : alu_result;
+    endcase
+    state <= S0_IFETCH;
+end
+
+S2_JUMP: begin
+    PC_reg <= {PC_reg[31:28], jump_target, 2'b00};
+    if (opcode == OP_JAL)
+        reg_file[31] <= PC_reg + 4;
+    state <= S0_IFETCH;
+end
+```
+
+### • CTRL.v
+1. control signal 생성
+```verilog
+always @(*) begin
+    case (state)
+        S0_IFETCH: begin
+            MemRead = 1'b1;
+            ALUSrcA = 2'b00;    // PC 선택
+            ALUSrcB = 2'b01;    // 4 선택
+            ALUOp = 3'b000;     // 덧셈
+            PCWrite = 1'b1;
+            PCSource = 2'b00;   // ALU 결과
         end
-    end
 
-    // PC 레지스터 업데이트 (동기식)
-    always @(posedge clk) begin
-        if (rst)
-            PC <= 32'b0;
-        else
-            PC <= PC_next;
-    end
+        S1_IDECODE: begin
+            ALUSrcA = 2'b00;    // PC 선택
+            ALUSrcB = 2'b11;    // 분기 오프셋
+            ALUOp = 3'b000;     // 덧셈
+        end
 
-endmodule
-```  
-1. **instruction fetch**
-   - PC register로 IMEM을 주소 지정해 32‑bit 명령어를 읽는다. 
-   - slicing을 통해 opcode, rs, rt, rd, shamt, funct, I‑format 즉시값, J‑format 주소를 분리한다. 
-   - halt 신호는 instruction word가 0일 때 1이 되어 시뮬레이션을 종료시킨다.
+        S2_RTYPE_EXEC: begin
+            ALUSrcA = 2'b01;    // A 레지스터
+            ALUSrcB = 2'b00;    // B 레지스터
+            case (funct)
+                FUNC_ADD: ALUOp = 3'b000;
+                FUNC_SUB: ALUOp = 3'b001;
+                FUNC_AND: ALUOp = 3'b010;
+                FUNC_OR:  ALUOp = 3'b011;
+                FUNC_SLT: ALUOp = 3'b100;
+            endcase
+        end
+```
 
-2. **control signal 생성**
-   - opcode / funct를 CTRL 모듈에 전달하여 control signal을 return받는다.
+2. memory access 제어
+```verilog
+S2_MEM_ADDR: begin
+    ALUSrcA = 2'b01;    // A 레지스터
+    ALUSrcB = 2'b10;    // 확장된 immediate
+    ALUOp = 3'b000;     // 덧셈
+end
 
-3. **immediate값 처리**
-   - SignExtend signal과 immediate값의 부호 비트를 조합하여 삼항 연산자로 부호‑/zero‑확장된 32‑bit ext_imm를 생성한다.
+S3_LW_MEM: begin
+    MemRead = 1'b1;
+    IorD = 1'b1;        // ALUOut으로부터 주소
+end
 
-4. **RF**
-   - read address는 rs와 rt를 그대로 사용해 asynchronous 읽기를 수행하고, 주소가 0이면 항상 0을 return한다.
-   - write address/data는 Write‑Back block에서 계산 후 RegWrite가 활성화될 때만 기록한다.
+S3_SW_MEM: begin
+    MemWrite = 1'b1;
+    IorD = 1'b1;        // ALUOut으로부터 주소
+end
+```
 
-5. **ALU**
-   - 첫 번째 operand는 rs, 두 번째 operand는 ALUSrc 신호로 immediate값 또는 rt 데이터를 선택한다.
+### 2.3 레지스터 쓰기 제어
+```verilog
+S3_RTYPE_WB: begin
+    RegWrite = 1'b1;
+    RegDst = 1'b1;      // rd 필드 선택
+    MemtoReg = 1'b0;    // ALUOut 선택
+end
 
-6. **MEM**
-   - ALU의 결과를 주소로 사용한다.
-   - MemRead / MemWrite signal에 따라 memory read/write를 수행한다.
-   - sw operation은 rt data를 그대로 mem_write_data에 연결해 store한다.
-
-7. **Write‑Back**
-   - target reg 선택: RegDst=1이면 rd, 0이면 rt.
-   - data to write 선택: MemtoReg=1이면 메모리를 읽은 값, 0이면 ALU의 결과.
-   - SavePC=1인 경우 $ra(31) 에 PC+4를 저장하도록 주소와 데이터를 강제 지정한다.
-
-8. **branch/jump 및 PC_next 계산**
-   - 기본값으로 PC+4를 계산한다.
-   - Branch가 1이고 alu_result가 0이면, signExtend된 offest을 shift left 2해서 더한다.
-   - Jump가 1이면 JR 여부를 검사한다.
-     - JR : rs 레지스터 값에 해당하는 주소로 jump
-     - J/JAL : 상위 4bit는 현재 PC, 하위 28bit는 immj<<2를 concatenate한 주소로 jump
-
-9. **PC 갱신**
-   - always block에서 계산된 PC_next를 positive edge에서 PC에 적용한다.
-   - rst가 1이면 PC를0으로 초기화한다.
+S4_LW_WB: begin
+    RegWrite = 1'b1;
+    RegDst = 1'b0;      // rt 필드 선택
+    MemtoReg = 1'b1;    // MDR 선택
+end
+```
+- ALUSrcA/B: ALU 입력 선택
+- ALUOp: ALU 연산 종류
+- RegDst: 목적지 레지스터 선택
+- MemtoReg: 레지스터 쓰기 데이터 선택
+- RegWrite: 레지스터 쓰기 활성화
+- MemRead/Write: 메모리 접근 제어
+- PCWrite: PC 갱신 제어
 
 ---
 
