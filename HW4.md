@@ -10,14 +10,41 @@
 
 # 1. Design
 
-## 1. calculating address for branch
+## 1. additional control signals
 ![image](https://github.com/user-attachments/assets/6776052b-3ef1-43f7-be61-e5dda90bd8d7)
 
 - branch를 위한 주소 계산시 PC+4의 값에 ShifLeft2(signExtend(offset))의 값을 더하여 사용하였다.
 - I-format instruction에서 address는 16bit이기 때문에 부호를 유지한 채로 32bit로 확장해줄 필요가 있었다.
 
 ## 2. calculating address for jump
-- jump를 위한 주소 계산시 instruction에서 26bit의 address를 fetch하여 left shift 2하고 PC+4의 상위 4bit를 해당 28bit 앞에 concatenate하여 주소를 계산하였다.
+- 1. S0_IFETCH:
+  - 동작: IR ← Memory[PC], PC ← PC + 4
+  - 전이: 무조건 S1_IDECODE로
+- 2. S1_IDECODE:
+  - 동작: A ← Reg[rs], B ← Reg[rt]
+  - 전이 조건: opcode에 따라 다른 상태로
+    - R-type → S2_RTYPE_EXEC
+    - I-type → S2_ITYPE_EXEC
+    - BEQ/BNE → S2_BRANCH_COMP
+    - JAL → S2_JAL_SAVE
+    - JR → S2_JR
+    - LW → S2_LW_ADDR
+    - SW → S2_SW_ADDR
+- 3. 각 실행 상태:
+  - S2_RTYPE_EXEC: ALUOut ← ALU(A,B)
+  - S2_ITYPE_EXEC: ALUOut ← ALU(A,imm)
+  - S2_BRANCH_COMP: ALUOut ← ALU(A,B) (EQ/NEQ 비교)
+  - S2_JAL_SAVE: Reg[31] ← PC + 4
+  - S2_JR: PC ← A
+- 4. 메모리 접근 상태:
+  - S2_LW_ADDR: ALUOut ← A + SignExt(imm)
+  - S3_LW_MEM: MDR ← Memory[ALUOut]
+  - S2_SW_ADDR: ALUOut ← A + SignExt(imm)
+  - S3_SW_MEM: Memory[ALUOut] ← B
+- Write-Back 상태:
+  - S3_RTYPE_WB: Reg[rd] ← ALUOut
+  - S3_ITYPE_WB: Reg[rt] ← ALUOut
+  - S4_LW_WB: Reg[rt] ← MDR
 
 ## 3. control signal table
 <img width="908" alt="image" src="https://github.com/user-attachments/assets/eb14f1fe-17d1-4f1e-b488-187456b4face" />
