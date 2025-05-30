@@ -11,7 +11,7 @@
 # 1. Design
 
 ## 1. additional control signals
-![image](https://github.com/user-attachments/assets/6776052b-3ef1-43f7-be61-e5dda90bd8d7)
+<img width="627" alt="image" src="https://github.com/user-attachments/assets/35025661-0268-440d-b01b-bba3fc6defe9" />
 
 1. State Control
   - IRWrite: Instruction Register에 메모리로부터 읽은 명령어를 저장할지 결정
@@ -41,6 +41,8 @@
   - jal_save: JAL 명령어 처리를 위한 내부 상태 저장
 
 ## 2. FSM
+<img width="365" alt="image" src="https://github.com/user-attachments/assets/80ae37b4-55f8-45b4-8783-7015436093f0" />
+
 1. S0_IFETCH:
   - 동작: IR ← Memory[PC], PC ← PC + 4
   - 전이: 무조건 S1_IDECODE로
