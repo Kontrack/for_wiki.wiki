@@ -58,42 +58,118 @@
 
 ## 1. cpp에서 구현
 ### • CTRL.cpp
-```cpp
-//CTRL.cpp
-⋯
-    switch (opcode) {
-    case OP_RTYPE:
-        controls->RegDst = 1;   // R-type: 목적 레지스터는 rd
-        controls->ALUSrc = 0;
-        controls->RegWrite = 1;
-        controls->SignExtend = 0;  // R-type은 immediate 사용 안 함
-        // R-type 내에서 funct 필드에 따라 ALU 연산 결정
-        switch (funct) {
-        case FUNCT_JR:
-            controls->JR = 1;      // JR: Jump Register 신호 활성화
-            controls->RegWrite = 0; // JR은 레지스터에 쓰지 않음
-            break;
-        case FUNCT_SLL:
-            controls->ALUOp = ALU_SLL;
-            break;
-⋯
-    case OP_J:
-        controls->Jump = 1;  // 일반 Jump 명령어
-        break;
+# 멀티사이클 CPU 구현 분석
 
-    case OP_JAL:
-        controls->Jump = 1;  // Jump and Link: 점프
-        controls->SavePC = 1;  // PC+4 저장 (링크)
-        controls->RegWrite = 1; // $ra에 저장하기 위해 쓰기 활성화
-        break;
-⋯
-```
-- switch-case 문을 통해 opcode를 읽어 각 operation에 맞는 control signal을 할당했다.
-- R-type의 instruction은 case문 내부에서 다시 한번 switch-case을 통해 funct를 읽어 알맞은 control signal을 할당했다.  
-   
+## 1. CPU.cpp 분석
+
+### 1.1 기본 구조 및 초기화
 ```cpp
-//CTRL.cpp
-⋯
+#include <iomanip>
+#include <iostream>
+#include "CPU.h"
+#include "globals.h"
+
+#define VERBOSE 0
+```
+
+- **포함된 헤더 파일의 역할**
+  - iomanip: 입출력 조작을 위한 헤더
+  - iostream: 기본 입출력을 위한 헤더
+  - CPU.h: CPU 클래스 선언이 있는 헤더
+  - globals.h: 전역 상수와 타입 정의가 있는 헤더
+
+### 1.2 CPU 초기화
+```cpp
+void CPU::init(string inst_file) {
+    rf.init(false);
+    mem.load(inst_file);
+    PC = 0;
+    state = S0_IFETCH;
+    status = CONTINUE;
+}
+```
+
+- **초기화 함수의 주요 동작**
+  - 레지스터 파일(rf) 초기화
+  - 메모리(mem)에 명령어 파일 로드
+  - 프로그램 카운터(PC) 0으로 초기화
+  - 초기 상태를 S0_IFETCH로 설정
+  - CPU 상태를 CONTINUE로 설정
+
+### 1.3 명령어 페치 단계
+```cpp
+case S0_IFETCH: {
+    mem.memAccess(PC, &IR, 0, 1, 0); // MemRead
+    if (status != CONTINUE) return 0;
+    PC += 4;
+    state = ctrl.nextState(state, parsed_inst);
+    break;
+}
+```
+
+- **페치 단계 동작**
+  - 메모리에서 명령어 읽기 (mem.memAccess)
+  - PC를 4만큼 증가 (다음 명령어 주소)
+  - 다음 상태 결정
+
+### 1.4 명령어 해독 단계
+```cpp
+case S1_IDECODE: {
+    ctrl.splitInst(IR, &parsed_inst);
+    uint32_t rs_data, rt_data;
+    rf.read(parsed_inst.rs, parsed_inst.rt, &rs_data, &rt_data);
+    A = rs_data;
+    B = rt_data;
+    state = ctrl.nextState(state, parsed_inst);
+    break;
+}
+```
+
+- **해독 단계 동작**
+  - 명령어(IR)를 각 필드로 분석
+  - 레지스터 파일에서 rs와 rt 값 읽기
+  - A와 B 레지스터에 값 저장
+  - 다음 상태 결정
+
+### 1.5 R-type 명령어 실행
+```cpp
+case S2_RTYPE_EXEC: {
+    uint32_t result;
+    alu.compute(A, B, parsed_inst.shamt, controls.ALUOp, &result);
+    ALUOut = result;
+    state = ctrl.nextState(state, parsed_inst);
+    break;
+}
+```
+
+- **R-type 실행 단계**
+  - ALU 연산 수행
+  - 연산 결과를 ALUOut에 저장
+  - 다음 상태 결정
+
+### 1.6 메모리 접근 명령어 (Load/Store)
+```cpp
+case S2_LW_ADDR:
+case S2_SW_ADDR: {
+    uint32_t imm_ext;
+    ctrl.signExtend(parsed_inst.immi, 1, &imm_ext);
+    uint32_t result;
+    alu.compute(A, imm_ext, 0, controls.ALUOp, &result);
+    ALUOut = result;
+    state = ctrl.nextState(state, parsed_inst);
+    break;
+}
+```
+
+- **주소 계산 단계**
+  - immediate 값 부호 확장
+  - 베이스 주소와 오프셋 더하기
+  - 결과 주소를 ALUOut에 저장
+
+## 2. CTRL.cpp 분석
+
+### 2.1 명령어 분석
+```cpp
 void CTRL::splitInst(uint32_t inst, ParsedInst* parsed_inst) {
     parsed_inst->opcode = (inst >> 26) & 0x3F;
     parsed_inst->rs = (inst >> 21) & 0x1F;
@@ -104,142 +180,69 @@ void CTRL::splitInst(uint32_t inst, ParsedInst* parsed_inst) {
     parsed_inst->immi = inst & 0xFFFF;
     parsed_inst->immj = inst & 0x3FFFFFF;
 }
+```
 
-void CTRL::signExtend(uint32_t immi, uint32_t SignExtendFlag, uint32_t* ext_imm) {
-    if (SignExtendFlag && (immi & 0x8000))
-        *ext_imm = 0xFFFF0000 | immi;
-    else
-        *ext_imm = immi;
+- **명령어 필드 분석**
+  - opcode (31-26비트): 명령어 종류
+  - rs (25-21비트): 첫 번째 소스 레지스터
+  - rt (20-16비트): 두 번째 소스/목적지 레지스터
+  - rd (15-11비트): 목적지 레지스터
+  - shamt (10-6비트): 시프트 양
+  - funct (5-0비트): 함수 코드
+  - immediate 값 추출
+
+### 2.2 상태 전이 로직
+```cpp
+State CTRL::nextState(State current, const ParsedInst& inst) {
+    switch (current) {
+    case S0_IFETCH:
+        return S1_IDECODE;
+    case S1_IDECODE:
+        switch (inst.opcode) {
+        case OP_RTYPE:
+            if (inst.funct == FUNCT_JR) return S2_JR;
+            else return S2_RTYPE_EXEC;
+        // ... 다른 케이스들
+        }
+    }
 }
 ```
-- instruction의 상위 n-bit만 남기기 위해 inst를 각 space의 end index 만큼 right shift하고 이를 n자리수의 1을 가지는 binary와 bitwise and로 masking하여 필요한 만큼의 자릿수만 만 남겼다.
-- 부호 확장시 bitwise or연산을 통해 상위 16bit를 모두 1로 채워 음수를 유지하였고, 단순 비트수 확장인 경우 상위 16bit가 0으로 채워지도록 if문으로 상황을 구분하였다.
 
-### • CPU.cpp
+- **상태 전이 결정**
+  - IFETCH → IDECODE
+  - IDECODE → 명령어 타입별 실행 상태
+  - 실행 상태 → 쓰기 또는 다음 단계
+
+### 2.3 제어 신호 생성
 ```cpp
-//CPU.cpp
-⋯
-    // 1. Instruction Fetch
-    mem.imemAccess(PC, &inst);
-    if (status != CONTINUE) return 0;
-#if VERBOSE
-    cout << "Fetched instruction 0x" << hex << inst << " from address 0x" << PC << dec << endl;
-#endif
-
-    // 2. Instruction Decode & Control Signal 생성
-    ctrl.splitInst(inst, &parsed_inst);
-    ctrl.controlSignal(parsed_inst.opcode, parsed_inst.funct, &controls);
-    ctrl.signExtend(parsed_inst.immi, 1, &ext_imm);
-    if (status != CONTINUE) return 0;
-
-    // 3. Register File Access
-    rf.read(parsed_inst.rs, parsed_inst.rt, &rs_data, &rt_data);
-
-    // 4. ALU Operand 선택: ALUSrc 신호에 따라 immediate와 register 값을 결정
-    operand1 = rs_data;
-    operand2 = (controls.ALUSrc) ? ext_imm : rt_data;
-⋯
-```
-
-1. **Instruction Fetch (IF)**  
-   - `mem.imemAccess(PC, &inst);`를 호출해서, 당시 PC가 가리키던 주소에서 명령어를 읽어왔다. 내부적으로는 `inst_addr >> 2` 인덱스를 사용해서 IMEM에서 32비트 명령어를 가져왔다.  
-   - `if (status != CONTINUE) return 0;`로 메모리 오버플로우나 비정렬 접근 같은 오류가 감지되면 바로 함수를 빠져나가도록 했다.  
-   - `VERBOSE` 모드가 활성화된 상태에서는, 읽어온 명령어와 PC 값을 로그에 출력했다.
-
-2. **Instruction Decode (ID) 및 Control Signal 생성**  
-   - `ctrl.splitInst(inst, &parsed_inst);`를 통해 32비트 `inst`를 opcode(31–26), rs(25–21), rt(20–16), rd(15–11), shamt(10–6), funct(5–0), immediate(15–0), jump address(25–0)로 분리했다.  
-   - `ctrl.controlSignal(parsed_inst.opcode, parsed_inst.funct, &controls);`를 호출하여 opcode와 funct를 바탕으로 모든 제어 신호(RegDst, ALUSrc, MemRead, MemWrite, Branch, Jump, JR, SavePC, ALUOp, SignExtend, RegWrite, MemtoReg)를 설정했다.  
-   - `ctrl.signExtend(parsed_inst.immi, 1, &ext_imm);`를 실행해 16비트 즉시값을 부호 확장(또는 zero‑extension)해서 32비트 `ext_imm`로 만들었다.  
-   - 잘못된 opcode나 funct로 오류가 발생할 경우를 대비해, 다시 `status`를 확인해서 오류 시 즉시 반환하도록 했다.
-
-3. **Register File Access**  
-   - `rf.read(parsed_inst.rs, parsed_inst.rt, &rs_data, &rt_data);`를 호출해서, 두 개의 레지스터 주소(rs, rt)에 해당하는 값을 비동기적으로 읽어왔다.  
-   - `$zero` 레지스터는 주소가 0이면 항상 0을 반환하도록 보호 로직을 구현했다.
-
-4. **ALU Operand 선택 및 EX 준비**  
-   - `operand1 = rs_data;`로 첫 번째 피연산자를 `rs_data`로 지정했다.  
-   - `operand2 = (controls.ALUSrc) ? ext_imm : rt_data;`로 `ALUSrc` 신호에 따라 즉시값(`ext_imm`) 또는 두 번째 레지스터 값(`rt_data`)을 두 번째 피연산자로 선택했다.  
-
-```cpp
-//CPU.cpp
-⋯
-    // 5. ALU 연산 수행
-    alu.compute(operand1, operand2, parsed_inst.shamt, controls.ALUOp, &alu_result);
-    if (status != CONTINUE) return 0;
-
-    // 6. Data Memory Access (메모리 읽기/쓰기)
-    mem.dmemAccess(alu_result, &mem_data, rt_data, controls.MemRead, controls.MemWrite);
-    if (status != CONTINUE) return 0;
-
-    // 7. Write Back 단계: 목적 레지스터 주소 및 쓰일 데이터 선택
-    wr_addr = (controls.RegDst) ? parsed_inst.rd : parsed_inst.rt;
-    wr_data = (controls.MemtoReg) ? mem_data : alu_result;
-
-    // JAL의 경우, 목적 레지스터 ($ra, 즉 31번)에 PC+4를 기록함
-    if (parsed_inst.opcode == OP_JAL)
-        wr_addr = 31;
-
-    rf.write(wr_addr, wr_data, controls.RegWrite);
-
-    // 8. PC 업데이트
-    PC_next = PC + 4;
-⋯
-```
-
-6. **Data Memory Access (MEM 단계)**  
-   - `mem.dmemAccess(alu_result, &mem_data, rt_data, controls.MemRead, controls.MemWrite);`를 통해  
-     - **메모리 읽기**(`MemRead == 1`): `alu_result`를 주소로 사용해 데이터를 읽어 `mem_data`에 저장했다.  
-     - **메모리 쓰기**(`MemWrite == 1`): `rt_data`를 쓰기 데이터로 사용해 `alu_result` 주소에 기록했다.  
-   - 메모리 오버플로우나 비정렬 접근 등 오류(`status != CONTINUE`) 시 즉시 반환했다.
-
-7. **Write Back 단계 (WB)**  
-   - 목적 레지스터 번호(`wr_addr`)를 `RegDst` 신호에 따라 R‑type(`rd`) 또는 I‑type(`rt`) 중 하나로 선택했다.  
-   - 실제 쓸 데이터(`wr_data`)를 `MemtoReg` 신호에 따라 메모리에서 읽은 값(`mem_data`) 또는 ALU 연산 결과(`alu_result`) 중 하나로 결정했다.  
-   - **JAL** 명령어(`opcode == OP_JAL`)일 때는 `$ra`(31번 레지스터)에 `PC+4`를 저장해야 하므로, `wr_addr`를 31로 덮어썼다.  
-   - 마지막으로 `rf.write(wr_addr, wr_data, controls.RegWrite);`를 호출해, `RegWrite`가 활성화된 경우에만 레지스터 파일에 결과를 기록했다.
-
-8. **PC 업데이트**  
-   - 기본적으로 `PC_next = PC + 4;`로 다음 순차 명령어 주소를 계산했다.  
-   - 이후 **Branch** 또는 **Jump** 신호에 따라 적절히 수정된 `PC_next`를 결정하고,  
-   - 클럭 상승엣지에서 `PC <= PC_next;`로 PC를 갱신했다.
-
-```cpp
-//CPU.cpp
-⋯
-    if (controls.Jump) {
-        // JR의 경우: R-type에서 funct가 JR이면, PC를 rs의 값으로 설정
-        if ((parsed_inst.opcode == OP_RTYPE) && (parsed_inst.funct == FUNCT_JR))
-            PC_next = rs_data;
-        else
-            PC_next = (PC_next & 0xF0000000) | (parsed_inst.immj << 2);
+void CTRL::setControlSignals(State state, const ParsedInst& inst, Controls* c) {
+    // 제어 신호 초기화
+    c->ALUOp = 0;
+    c->ALUSrc = 0;
+    // ... 다른 신호들
+    
+    switch (state) {
+    case S0_IFETCH:
+        c->MemRead = 1;
+        c->IRWrite = 1;
+        // ... 다른 설정들
     }
-    else if (controls.Branch) {
-        // BEQ의 경우: ALU에서 빼기 연산 결과(alu_result)가 0이면 branch taken
-        if (alu_result == 0)
-            PC_next += (ext_imm << 2);
-    }
-
-    PC = PC_next;  // PC 업데이트
-
-    return 1;  // 한 클럭 tick 완료
-⋯
+}
 ```
 
-### Jump 처리
-- `controls.Jump`가 활성화된 경우 무조건 JUMP를 수행하도록 했다.  
-- **JR (Jump Register)**  
-  - R-type 중 `funct == FUNCT_JR`일 때, 레지스터 `rs_data`를 그대로 `PC_next`로 설정했다.  
-- **J, JAL**  
-  - 나머지 JUMP 명령어에서는 상위 4비트 `PC[31:28]`을 보존하고, 26비트 즉시주소 `immj`를 2비트 왼쪽으로 쉬프트한 뒤(`immj << 2`) 하위 28비트로 결합하여 `{PC[31:28], immj, 2'b00}` 형식으로 계산된 주소로 JUMP했다.
+- **제어 신호의 종류**
+  - ALU 관련: ALUOp, ALUSrc, ALUSrcA/B
+  - 메모리 관련: MemRead, MemWrite, IorD
+  - 레지스터 관련: RegWrite, RegDst
+  - PC 관련: PCWrite, PCSource
+  - 기타: Branch, Jump, SignExtend
 
-### Branch 처리
-- `controls.Jump`가 비활성화(`0`)이고 `controls.Branch`가 활성화(`1`)된 경우에만 branch를 수행했다.  
-- **BEQ**  
-  - ALU 연산 결과(`alu_result`)가 `0`일 때 분기 조건이 만족되어, 부호 확장된 오프셋 `ext_imm`을 2비트 왼쪽으로 쉬프트한 값(`ext_imm << 2`)을 `PC_next`에 더했다.
-
-### PC 최종 갱신
-- 위 과정을 통해 계산된 `PC_next` 값을 `PC` 레지스터에 기록했다.  
-- `return 1;`을 통해 한 clock cycle이 정상적으로 완료되었음을 caller에게 알렸다.  
+- **각 상태별 제어 신호**
+  - IFETCH: 명령어 읽기 관련 신호
+  - IDECODE: 명령어 해석 관련 신호
+  - 실행 상태: ALU 연산 관련 신호
+  - 메모리 접근: 메모리 제어 신호
+  - 쓰기 상태: 레지스터 쓰기 제어 신호
 
 ## 2. verilog에서 구현
 ### • CTRL.v
