@@ -756,5 +756,11 @@ Branch 명령어(BEQ, BNE) 실행 시 잘못된 분기가 발생하여 프로그
 2. Branch target 주소 계산이 PC_next 로직에 의존적이었으며, S3_BRANCH_DECIDE 상태에서 직접적으로 계산되지 않았다.
 
 **해결**
-- Jump 조건을 검사할 때, 먼저 JR singal을 분리해서 조건문의 우선순위를 명확히 조정했다. 즉, JR이 true면 Jump signal 여부에 관계없이 register 값으로 PC를 설정하고, 그렇지 않은 경우에만 J/JAL을 수행하도록 순서를 재정렬했다.
-이로써 JR과 일반 Jump가 충돌하는 경우 올바른 주소로 분기되도록 처리할 수 있었다.
+1. Branch 조건 확인을 ALUOut == 32'b1로 변경하여 ALU의 전체 비교 결과를 정확하게 반영
+2. S3_BRANCH_DECIDE 상태에서 branch target 주소를 PC + (sign_extended_immediate << 2)로 직접 계산하도록 수정
+3. PC 업데이트 로직을 수정하여 branch 상태일 때 별도의 주소 계산을 수행하도록 변경
+
+**해결**
+1. Branch 명령어의 조건 판단이 정확하게 이루어져 올바른 분기 결정이 가능해짐
+2. Branch target 주소가 정확하게 계산되어 의도한 주소로 정확한 분기가 이루어짐
+3. 테스트케이스 2의 모든 branch 명령어가 정상적으로 동작하게 됨
