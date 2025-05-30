@@ -733,7 +733,9 @@ end
 # 3. Result
 ## 1. cpp 실행 결과
 ```linux
-kontrack@DESKTOP-BJ4BPMI:~/HW3$ make
+kontrack@DESKTOP-BJ4BPMI:~/HW4$ make clean
+rm -f main.o CPU.o ALU.o RF.o MEM.o CTRL.o cpu *.mem
+kontrack@DESKTOP-BJ4BPMI:~/HW4$ make
 g++ -Wall -Wextra -O2 -c main.cpp -o main.o
 g++ -Wall -Wextra -O2 -c CPU.cpp -o CPU.o
 g++ -Wall -Wextra -O2 -c ALU.cpp -o ALU.o
@@ -741,22 +743,54 @@ g++ -Wall -Wextra -O2 -c RF.cpp -o RF.o
 g++ -Wall -Wextra -O2 -c MEM.cpp -o MEM.o
 g++ -Wall -Wextra -O2 -c CTRL.cpp -o CTRL.o
 g++ -Wall -Wextra -O2 -o cpu main.o CPU.o ALU.o RF.o MEM.o CTRL.o
-kontrack@DESKTOP-BJ4BPMI:~/HW3$ ./cpu testcase1.hex
+kontrack@DESKTOP-BJ4BPMI:~/HW4$ ./cpu testcase7.hex
 Loading instruction memory...
 Starting CPU simulation...
-s
 c
 Simulation done successfully.
+RF states after the program execution
+$zero 00000000
+$at   e2810000
+$v0   00000000
+$v1   00000000
+$a0   00000000
+$a1   00000000
+$a2   00000000
+$a3   00000000
+$t0   ffffffff
+$t1   00000000
+$t2   ffffffff
+$t3   ffffffff
+$t4   00000000
+$t5   00000000
+$t6   00000000
+$t7   00000000
+$s0   00000000
+$s1   00000000
+$s2   00000000
+$s3   00000000
+$s4   00000000
+$s5   00000000
+$s6   00000000
+$s7   00000000
+$t8   00000000
+$t9   00000000
+$k0   00000000
+$k1   00000000
+$gp   00001800
+$sp   00003ffc
+$fp   00000000
+$ra   00000000
 ```
-
-우선 MARS를 통해 testcase1.asm을 testcase1.hex의 hex file로 dump하였다.  
-이후 make을 통해 컴파일 하여 생성된 cpu에 testcase1.hex를 명령인자로 넣고 실행 한 결과 정상적으로 Starting CPU simulation...의 message가 출력되었다.  
+make을 통해 컴파일 하여 생성된 cpu에 testcase1.hex를 명령인자로 넣고 실행 한 결과 정상적으로 Starting CPU simulation...의 message가 출력되었다.  
 여기에 s를 통해 1cycle을 움직이고 r로 register의 결과를 dump하면서 MARS와 1 step씩 비교하며 정상적으로 구동되는지를 확인하였다.
 <img width="1196" alt="image" src="https://github.com/user-attachments/assets/1185573a-bbf2-4c0d-97bc-54b94197cebf" /><sup>1 step 실행 결과</sup>
 <img width="1201" alt="image" src="https://github.com/user-attachments/assets/494c7965-bdf2-4703-a903-99e905742701" /><sup>run all 결과</sup>  
 모든 결과가 일치하는 것을 확인하였다.  
 <img width="514" alt="image" src="https://github.com/user-attachments/assets/347aebd0-2028-47e1-b6c0-a3e10cb9cb48" />  
-program이 종료된 후 verilog testbench를 위한 .mem파일이 정상적으로 생성되었다.
+program이 종료된 후 verilog testbench를 위한 .mem파일이 정상적으로 생성되었다.  
+
+이후 모든 testcase에 대해서도 정상적으로 시뮬레이션이 성공을 출력하는 것을 확인하였다.
 
 ## 2. verilog 실행 결과
 ```verilog
