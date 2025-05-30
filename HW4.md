@@ -17,9 +17,9 @@
   - IRWrite: Instruction Register에 메모리로부터 읽은 명령어를 저장할지 결정
     - PCWrite: Program Counter 업데이트 여부를 결정
     - PCWriteCond: Branch 명령어에서 조건이 만족될 때 PC 업데이트 여부를 결정
-  - Memory Access Control
+2. Memory Access Control
     - IorD: Memory 주소로 PC를 사용할지(0) ALUOut을 사용할지(1) 결정
-  - ALU Input Control
+3. ALU Input Control
     - ALUSrcA[1:0]: ALU의 첫 번째 입력 선택
       - 00: PC
       - 01: Register A
@@ -30,13 +30,13 @@
       - 01: 4 (PC increment)
       - 10: Sign-extended immediate
       - 11: Shifted sign-extended immediate
-  - PC Source Control
+4. PC Source Control
     - PCSource[1:0]: 다음 PC 값 선택
       - 00: ALU Result
       - 01: ALUOut
       - 10: Jump Target ({PC[31:28], immediate[25:0], 2'b00})
       - 11: Register A (JR instruction)
-  - Register Write Control
+5. Register Write Control
     - SavePC: JAL 명령어에서 return address를 $ra에 저장할지 결정
     - jal_save: JAL 명령어 처리를 위한 내부 상태 저장
 
