@@ -41,7 +41,7 @@
   - jal_save: JAL 명령어 처리를 위한 내부 상태 저장
 
 ## 2. FSM
-<img width="365" alt="image" src="https://github.com/user-attachments/assets/80ae37b4-55f8-45b4-8783-7015436093f0" />
+<img width="470" alt="image" src="https://github.com/user-attachments/assets/1f7dfaa1-c152-42eb-a3af-4687eb34b0e0" />
 
 1. S0_IFETCH:
   - 동작: IR ← Memory[PC], PC ← PC + 4
