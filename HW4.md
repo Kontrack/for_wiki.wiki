@@ -1,9 +1,11 @@
 # Outline
 **목표** 
-- implementing a single cycle CPU with additional support for jal and j
-- Using RF and ALU we have created in HW1, HW2
+- upgrade single cycle CPU into a multicycle CPU
+  - Defining additional control signals for multi-cycle architecture
+  - Building an FSM to control multi-cycle execution
+  - Supporting jal and jr
 
-<img width="596" alt="image" src="https://github.com/user-attachments/assets/3da0d0cb-50ab-4807-8838-f5ceb0191ef8" />
+<img width="596" alt="image" src="https://github.com/user-attachments/assets/5b34522f-65a6-4a0a-af55-27e30d8a3de6" />
 
 
 # 1. Design
