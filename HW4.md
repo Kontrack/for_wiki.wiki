@@ -790,18 +790,21 @@ make을 통해 컴파일 하여 생성된 cpu에 testcase1.hex를 명령인자�
 <img width="514" alt="image" src="https://github.com/user-attachments/assets/347aebd0-2028-47e1-b6c0-a3e10cb9cb48" />  
 program이 종료된 후 verilog testbench를 위한 .mem파일이 정상적으로 생성되었다.  
 
-이후 모든 testcase에 대해서도 정상적으로 시뮬레이션이 성공을 출력하는 것을 확인하였다.
+이후 모든 testcase에 대해서도 시뮬레이션이 성공을 반환하는 것을 확인하였다.
 
 ## 2. verilog 실행 결과
 ```verilog
 ⋯
+launch_simulation: Time (s): cpu = 00:00:16 ; elapsed = 00:00:18 . Memory (MB): peak = 3132.801 ; gain = 0.000
 run all
 Program Terminate
 
 Simulation success!!!
-$finish called at time : 6225 ns : File "C:/Users/LG/HW3/HW3.srcs/sources_1/imports/verilog/CPU_tb.v" Line 56
+$finish called at time : 8515 ns : File "C:/Users/LG/HW4/HW4.srcs/sources_1/imports/verilog/CPU_tb.v" Line 57
 ```
 앞서 testcase1.hex에 대해 cpp이 생성했던 .mem file들 바탕으로 vivado에서 verilog 코드를 수행해본 결과 성공적으로 simulation을 완료하였다.  
+
+이후 모든 testcase에 대해서도 시뮬레이션이 성공을 반환하는 것을 확인하였다.
 <img width="1279" alt="image" src="https://github.com/user-attachments/assets/a74f8f49-0057-4a7e-950b-be29996c1dc9" /><sup>run all 결과</sup>  
 
 ---
