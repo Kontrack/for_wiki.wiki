@@ -5,7 +5,7 @@
   - Building an FSM to control multi-cycle execution
   - Supporting jal and jr
 
-<img width="596" alt="image" src="https://github.com/user-attachments/assets/5b34522f-65a6-4a0a-af55-27e30d8a3de6" />
+<img width="629" alt="image" src="https://github.com/user-attachments/assets/b7ccb261-2329-4f52-b04c-c54c62117ca6" />
 
 
 # 1. Design
