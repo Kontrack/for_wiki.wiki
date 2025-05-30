@@ -20,25 +20,25 @@
 2. Memory Access Control
     - IorD: Memory 주소로 PC를 사용할지(0) ALUOut을 사용할지(1) 결정
 3. ALU Input Control
-    - ALUSrcA[1:0]: ALU의 첫 번째 입력 선택
-      - 00: PC
-      - 01: Register A
-      - 10: Don't care
-      - 11: Don't care
-    - ALUSrcB[1:0]: ALU의 두 번째 입력 선택
-      - 00: Register B
-      - 01: 4 (PC increment)
-      - 10: Sign-extended immediate
-      - 11: Shifted sign-extended immediate
+  - ALUSrcA[1:0]: ALU의 첫 번째 입력 선택
+    - 00: PC
+    - 01: Register A
+    - 10: Don't care
+    - 11: Don't care
+  - ALUSrcB[1:0]: ALU의 두 번째 입력 선택
+    - 00: Register B
+    - 01: 4 (PC increment)
+    - 10: Sign-extended immediate
+    - 11: Shifted sign-extended immediate
 4. PC Source Control
-    - PCSource[1:0]: 다음 PC 값 선택
-      - 00: ALU Result
-      - 01: ALUOut
-      - 10: Jump Target ({PC[31:28], immediate[25:0], 2'b00})
-      - 11: Register A (JR instruction)
+  - PCSource[1:0]: 다음 PC 값 선택
+    - 00: ALU Result
+    - 01: ALUOut
+    - 10: Jump Target ({PC[31:28], immediate[25:0], 2'b00})
+    - 11: Register A (JR instruction)
 5. Register Write Control
-    - SavePC: JAL 명령어에서 return address를 $ra에 저장할지 결정
-    - jal_save: JAL 명령어 처리를 위한 내부 상태 저장
+  - SavePC: JAL 명령어에서 return address를 $ra에 저장할지 결정
+  - jal_save: JAL 명령어 처리를 위한 내부 상태 저장
 
 ## 2. FSM
 1. S0_IFETCH:
