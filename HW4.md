@@ -823,7 +823,7 @@ Branch 명령어(BEQ, BNE) 실행 시 잘못된 분기가 발생하여 프로그
 2. S3_BRANCH_DECIDE 상태에서 branch target 주소를 PC + (sign_extended_immediate << 2)로 직접 계산하도록 수정
 3. PC 업데이트 로직을 수정하여 branch 상태일 때 별도의 주소 계산을 수행하도록 변경
 
-**해결**
+**결과**
 1. Branch 명령어의 조건 판단이 정확하게 이루어져 올바른 분기 결정이 가능해짐
 2. Branch target 주소가 정확하게 계산되어 의도한 주소로 정확한 분기가 이루어짐
 3. 테스트케이스 2의 모든 branch 명령어가 정상적으로 동작하게 됨
