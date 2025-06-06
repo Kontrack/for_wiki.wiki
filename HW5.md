@@ -505,7 +505,7 @@ $finish called at time : 8515 ns : File "C:/Users/LG/HW5/HW5.srcs/sources_1/impo
 ```
 앞서 testcase1.hex에 대해 cpp이 생성했던 .mem file들 바탕으로 vivado에서 verilog 코드를 수행해본 결과 성공적으로 simulation을 완료하였다.  
 
-이후 모든 testcase1과 testcase7에 대해 verilog의 simulation이 성공했지만 나머지 테스트에 대해서는 통과하지 못하는 것을 발견하였다.
+이후 모든 testcase1과 testcase7에 대해 verilog의 simulation이 성공하지만 나머지 테스트에 대해서는 통과하지 못하는 것을 발견하였다.
 하지만 이는 끝내 원인을 찾지 못해 해결할 수 없었다.
 <img width="1279" alt="image" src="https://github.com/user-attachments/assets/a74f8f49-0057-4a7e-950b-be29996c1dc9" /><sup>run all 결과</sup>  
 
