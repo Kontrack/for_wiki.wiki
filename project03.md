@@ -1,16 +1,16 @@
 # Outline
 **목표** 
 1. Copy-on-Write Fork
-   - XV6에서 Copy-on-Write (COW) fork 메커니즘을 구현
-   - 메모리 효율성을 높이기 위해 fork() 시스템 콜에서 페이지를 즉시 복사하지 않고, 실제로 쓰기가 발생할 때 복사하도록 구현
+   - XV6에서 Copy-on-Write (COW) fork mechanism을 구현
+   - Memory 효율성을 높이기 위해 fork() system call에서 page를 즉시 복사하지 않고, 실제로 write가 발생할 때 복사하도록 구현
 
 2. Large Files
-   - 파일 시스템을 확장하여 더 큰 파일 지원
-   - Doubly-indirect block을 추가하여 파일 크기 제한 확장
+   - File system을 확장하여 더 큰 파일 지원
+   - Doubly-indirect block을 추가하여 file size 제한 확장
 
 3. Symbolic Links
-   - 심볼릭 링크 기능 구현
-   - 파일 시스템에 새로운 타입(T_SYMLINK)의 아이노드 추가
+   - Symbolic link 기능 구현
+   - File system에 새로운 type(T_SYMLINK)의 inode 추가
 
 # 1. Design
 ## Overall structure
@@ -21,59 +21,66 @@
 
 #### Memory Layout 변경사항
 
-기존의 fork() 구현에서는 자식 프로세스가 생성될 때 부모 프로세스의 모든 메모리 페이지를 즉시 복사했습니다. 이는 다음과 같은 문제를 가지고 있었습니다:
+기존의 fork() 구현에서는 child process가 생성될 때 parent process의 모든 memory page를 즉시 복사했습니다. 이는 다음과 같은 문제를 가지고 있었습니다:
 
-1. 불필요한 메모리 사용: 많은 경우 fork() 후 exec()가 바로 호출되어 복사된 페이지들이 곧바로 폐기됨
-2. 성능 저하: 모든 페이지를 복사하는 작업은 시간이 많이 소요됨
+1. 불필요한 memory 사용
+   - 많은 경우 fork() 후 exec()가 바로 호출되어 복사된 page들이 곧바로 폐기됨
+2. 성능 저하
+   - 모든 page를 복사하는 작업은 시간이 많이 소요됨
 
 COW fork를 구현하면 다음과 같이 개선됩니다:
 
 1. fork() 시점:
-   - 물리 페이지를 복사하지 않음
-   - 대신 부모와 자식이 같은 물리 페이지를 공유
-   - 해당 페이지들을 read-only로 마크
-   - 각 물리 페이지에 대한 참조 카운트 관리
+   - Physical page를 복사하지 않음
+   - 대신 parent와 child가 같은 physical page를 공유
+   - 해당 page들을 read-only로 mark
+   - 각 physical page에 대한 reference count 관리
 
-2. 쓰기 시도 시점:
-   - read-only 페이지에 쓰기 시도 시 page fault 발생
-   - page fault handler에서:
-     - 새로운 물리 페이지 할당
-     - 기존 페이지 내용 복사
-     - 페이지 테이블 엔트리 업데이트
-     - 참조 카운트 조정
+2. Write 시도 시점:
+   - Read-only page에 write 시도 시 page fault 발생
+   - Page fault handler에서:
+     - 새로운 physical page 할당
+     - 기존 page 내용 복사
+     - Page table entry 업데이트
+     - Reference count 조정
 
 ### 2. Large Files Support
 
 #### File System 확장
 
-기존 XV6의 파일 시스템은 직접 블록과 단일 간접 블록만을 지원했습니다. 이를 이중 간접 블록까지 확장하여 더 큰 파일을 지원하도록 구현했습니다:
+기존 XV6의 file system은 direct block과 single indirect block만을 지원했습니다. 이를 doubly indirect block까지 확장하여 더 큰 파일을 지원하도록 구현했습니다:
 
-1. 아이노드 구조:
-   - 11개의 직접 블록 (NDIRECT)
-   - 1개의 단일 간접 블록
-   - 1개의 이중 간접 블록 추가
+1. Inode 구조:
+   - 11개의 direct block (NDIRECT)
+   - 1개의 single indirect block
+   - 1개의 doubly indirect block 추가
 
-2. 블록 주소 지정:
-   - 직접 블록: 0-10번 주소
-   - 간접 블록: 11번 주소
-   - 이중 간접 블록: 12번 주소
+2. Block 주소 지정:
+   - Direct block: 0-10번 주소
+   - Single indirect block: 11번 주소
+   - Doubly indirect block: 12번 주소
 
-3. 최대 파일 크기:
-   - 직접 블록: 11 * BSIZE
-   - 간접 블록: NINDIRECT * BSIZE
-   - 이중 간접 블록: NINDIRECT * NINDIRECT * BSIZE
+3. 최대 file size:
+   - Direct block: 11 * BSIZE
+   - Single indirect block: NINDIRECT * BSIZE
+   - Doubly indirect block: NINDIRECT * NINDIRECT * BSIZE
 
 ### 3. Symbolic Links
 
 #### 구현 방식
 
-1. 새로운 파일 타입:
-   - T_SYMLINK 타입 추가
-   - 심볼릭 링크 파일의 데이터 블록에 대상 경로 저장
+1. 새로운 file type:
+   - T_SYMLINK type 추가
+   - Symbolic link file의 data block에 target path 저장
 
-2. 경로 처리:
-   - 심볼릭 링크 순회 시 최대 깊이 제한
-   - 순환 참조 방지
+2. Path 처리:
+   - Symbolic link 순회 시 최대 depth 제한
+   - Circular reference 방지
+
+3. System call:
+   - `symlink` system call 구현
+   - Target path와 link path 처리
+   - O_NOFOLLOW flag 지원
 
 # 2. Implementation
 
