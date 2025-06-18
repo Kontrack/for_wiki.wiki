@@ -79,46 +79,81 @@ COW fork를 구현하면 다음과 같이 개선됩니다:
 
 ## 2.1 Constants and Structures
 
-### File System 확장을 위한 상수 수정
+### File system 확장을 위한 상수 수정
 1. `FSSIZE` 수정
+   ```c
+   #define FSSIZE      200000  // size of file system in blocks
+   ```
    - 변경: 2000 → 200000
+   - 수정 방법: `param.h`에서 직접 값 변경
    - 목적: File system의 전체 크기를 100배 확장하여 대용량 파일 저장 지원
 
 2. `NDIRECT` 수정
+   ```c
+   #define NDIRECT 11
+   #define NINDIRECT (BSIZE / sizeof(uint))
+   #define MAXFILE (NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT)
+   ```
    - 변경: 12 → 11
+   - 수정 방법: `fs.h`에서 값 변경
    - 목적: Direct block pointer를 하나 줄여서 doubly-indirect block pointer를 위한 공간 확보
 
 3. `MAXFILE` 계산식 업데이트
-   - Direct blocks: 11개 (각 block은 file data를 직접 가리킴)
+   ```c
+   struct inode {
+     // ...
+     uint addrs[NDIRECT+2];   // Data block addresses
+   };
+   ```
+   - Direct blocks: 11개 (각 block이 file data를 직접 가리킴)
    - Single indirect block: 1개 (256개의 data block 주소를 저장)
    - Doubly indirect block: 1개 (256 * 256개의 data block 주소를 저장)
    - 최종 크기 = (11 + 256 + 256*256) * BSIZE bytes
-
-4. `addrs[]` 배열 구조 수정
-   - `dinode`와 `inode` 구조체의 address array 재구성
-   - `addrs[0-10]`: Direct block pointers
-   - `addrs[11]`: Single indirect block pointer
-   - `addrs[12]`: Doubly indirect block pointer
 
 ## 2.2 Core Functions
 
 ### 1. Copy-on-Write Fork 구현
 
-#### 1) Reference Counting (`kalloc.c`)
+#### 1) Reference Counting 시스템 추가
+파일: `kalloc.c`
 ```c
 struct {
   struct spinlock lock;
   int count[(PHYSTOP - KERNBASE) / PGSIZE];
 } refcount;
-```
-- Physical page마다 reference count를 관리하는 전역 구조체
-- `spinlock`으로 동시 접근 제어하여 race condition 방지
-- `count` 배열: 각 physical page의 공유 횟수를 추적
-- `incref()`: Page 공유 시 reference count를 atomic하게 증가
-- `getref()`: 현재 reference count를 안전하게 조회
-- `kfree()`: Reference count 감소 후, 0이 되면 page를 실제로 free pool에 반환
 
-#### 2) Page Sharing (`uvmcopy()`)
+void incref(void *pa) {
+  int idx = pa2ref_index((uint64)pa);
+  if(idx < 0)
+    panic("incref");
+  acquire(&refcount.lock);
+  refcount.count[idx]++;
+  release(&refcount.lock);
+}
+
+void kfree(void *pa) {
+  int idx = pa2ref_index((uint64)pa);
+  acquire(&refcount.lock);
+  if(refcount.count[idx] > 0) {
+    refcount.count[idx]--;
+    if(refcount.count[idx] > 0) {
+      release(&refcount.lock);
+      return;
+    }
+  }
+  release(&refcount.lock);
+  // 실제 메모리 해제 로직
+}
+```
+수정 내용: Reference count 관리를 위한 전역 구조체 추가
+구현 방법:
+- Physical page마다 reference count를 추적하는 배열 생성
+- Spinlock으로 동시 접근 제어
+- Reference count 관리 함수 구현
+목적: Parent와 child process 간 page 공유 상태를 안전하게 추적
+
+#### 2) Page Sharing 로직 수정
+파일: `vm.c`
 ```c
 int uvmcopy(pagetable_t old, pagetable_t new, uint64 sz) {
   pte_t *pte;
@@ -134,42 +169,43 @@ int uvmcopy(pagetable_t old, pagetable_t new, uint64 sz) {
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
     
-    // 페이지를 읽기 전용으로 변경
-    flags &= ~PTE_W;
+    flags &= ~PTE_W;  // Read-only로 설정
     *pte = PA2PTE(pa) | flags;
     
-    // 자식에게도 같은 페이지 매핑
     if(mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
     
-    // 참조 카운트 증가
-    incref((void*)pa);
+    incref((void*)pa);  // Reference count 증가
   }
   return 0;
+
+ err:
+  uvmunmap(new, 0, i / PGSIZE, 1);
+  return -1;
 }
 ```
-- Parent process의 page table entry에서 write permission bit(PTE_W)를 clear
-- 같은 physical page를 child process의 page table에도 mapping
-- Physical page의 reference count를 증가시켜 공유 상태 기록
-- 실제 page copy 없이 virtual memory mapping만 수행하여 memory와 CPU 사용 효율화
+수정 내용: Fork 시 page 복사 대신 공유 방식으로 변경
+구현 방법:
+- Page를 read-only로 설정
+- Child process와 page table entry 공유
+- Reference count 증가로 공유 상태 기록
+목적: Memory 사용량 절약 및 fork 성능 향상
 
-#### 3) Page Fault Handler (`usertrap()`)
+#### 3) Page Fault Handler 추가
+파일: `trap.c`
 ```c
 void usertrap(void) {
-  if(r_scause() == 15) {  // store/AMO page fault
+  // ...
+  if(r_scause() == 15) {  // Store/AMO page fault
     uint64 va = r_stval();
     if(va >= MAXVA)
       goto bad;
       
     pte_t *pte = walk(p->pagetable, va, 0);
-    if(pte == 0)
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
       goto bad;
       
-    if((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
-      goto bad;
-      
-    // COW 페이지인 경우
-    if((*pte & PTE_W) == 0) {
+    if((*pte & PTE_W) == 0) {  // COW page
       uint64 pa = PTE2PA(*pte);
       char *mem = kalloc();
       if(mem == 0)
@@ -184,21 +220,25 @@ void usertrap(void) {
       return;
     }
   }
+  // ...
 }
 ```
-- 쓰기 시도 시 page fault 감지
-- COW 페이지 확인 및 새 페이지 할당
-- 페이지 내용 복사 후 쓰기 권한 부여
+수정 내용: COW page fault 처리 로직 추가
+구현 방법:
+- Write 시도 시 page fault 감지
+- Read-only COW page 확인
+- 새 page 할당 및 내용 복사
+목적: 실제 write 발생 시에만 page 복사 수행
 
-### 2. Large Files Support
+### 2. Large Files 지원 구현
 
-#### 1) Block Mapping (`bmap()`)
+#### 1) Block Mapping 확장
+파일: `fs.c`
 ```c
 static uint bmap(struct inode *ip, uint bn) {
   uint addr, *a;
   struct buf *bp;
 
-  // 직접 블록 (0-10)
   if(bn < NDIRECT) {
     if((addr = ip->addrs[bn]) == 0)
       ip->addrs[bn] = addr = balloc(ip->dev);
@@ -206,8 +246,8 @@ static uint bmap(struct inode *ip, uint bn) {
   }
   bn -= NDIRECT;
 
-  // 단일 간접 블록 (11)
   if(bn < NINDIRECT) {
+    // Single indirect block
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
@@ -221,16 +261,14 @@ static uint bmap(struct inode *ip, uint bn) {
   }
   bn -= NINDIRECT;
 
-  // 이중 간접 블록 (12)
-  if(bn < NDINDIRECT) {
-    // 1차 간접 블록
+  if(bn < NINDIRECT * NINDIRECT) {
+    // Doubly indirect block
     if((addr = ip->addrs[NDIRECT+1]) == 0)
       ip->addrs[NDIRECT+1] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
     uint index1 = bn / NINDIRECT;
     
-    // 2차 간접 블록
     if((addr = a[index1]) == 0) {
       addr = balloc(ip->dev);
       a[index1] = addr;
@@ -238,7 +276,6 @@ static uint bmap(struct inode *ip, uint bn) {
     }
     brelse(bp);
     
-    // 실제 데이터 블록
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
     uint index2 = bn % NINDIRECT;
@@ -254,60 +291,98 @@ static uint bmap(struct inode *ip, uint bn) {
   panic("bmap: out of range");
 }
 ```
-- 3단계 블록 주소 지정 구현
-- 직접 블록 (0-10)
-- 단일 간접 블록 (11번)
-- 이중 간접 블록 (12번)
+수정 내용: Block 주소 지정 방식 확장
+구현 방법:
+- Direct block 처리 (0-10번)
+- Single indirect block 처리 (11번)
+- Doubly indirect block 처리 (12번)
+목적: 더 큰 파일 크기 지원
 
-#### 2) File Truncation (`itrunc()`)
+### 3. Symbolic Link 구현
+
+#### 1) 새로운 File Type 추가
+파일: `stat.h`
 ```c
-void itrunc(struct inode *ip) {
-  // 직접 블록 해제
-  // 단일 간접 블록 해제
-  // 이중 간접 블록 해제
-}
+#define T_DIR     1   // Directory
+#define T_FILE    2   // File
+#define T_DEVICE  3   // Device
+#define T_SYMLINK 4   // Symbolic link
 ```
-- 파일 크기 변경/삭제 시 모든 블록 정리
-- 이중 간접 블록의 경우 2단계 해제 필요
+수정 내용: Symbolic link를 위한 새로운 file type 정의
+구현 방법:
+- `stat.h`에 새로운 type 상수 추가
+- File system이 symbolic link를 인식하도록 수정
+목적: Symbolic link 타입 파일 지원
 
-### 3. Symbolic Links
-
-#### 1) New File Type
-```c
-#define T_SYMLINK 4  // symlink
-```
-- `stat.h`에 symbolic link를 위한 새로운 file type 정의
-- `T_SYMLINK`을 4번 type으로 할당 (기존: 1=directory, 2=file, 3=device)
-- File system이 symlink를 특별한 type으로 인식하도록 함
-
-#### 2) System Call Implementation
+#### 2) System Call 구현
+파일: `sysfile.c`
 ```c
 uint64 sys_symlink(void) {
-  char target[MAXPATH];
-  char path[MAXPATH];
-  // Create symlink and store target path
-}
-```
-- `target`: Symbolic link가 가리킬 대상 경로 저장
-- `path`: Symbolic link 자체의 경로
-- Link 생성 과정:
-  1. 새 inode를 T_SYMLINK type으로 할당
-  2. Target path를 inode의 data block에 저장
-  3. Directory entry에 symlink 등록
+  char target[MAXPATH], path[MAXPATH];
+  struct inode *ip;
 
-#### 3) Path Resolution
-```c
-static struct inode* namex(...) {
-  // Symlink traversal with depth limit
-  // Prevent circular references
+  if(argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+
+  begin_op();
+  
+  if((ip = create(path, T_SYMLINK, 0, 0)) == 0) {
+    end_op();
+    return -1;
+  }
+
+  if(writei(ip, 0, (uint64)target, 0, strlen(target)) != strlen(target)) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 ```
-- Path lookup 시 symbolic link 처리:
-  1. Inode type이 T_SYMLINK인지 확인
-  2. Link의 target path를 read
-  3. Target path에 대해 재귀적으로 lookup 수행
-  4. 최대 traverse 깊이(예: 10) 제한으로 순환 참조 방지
-  5. O_NOFOLLOW flag 지원으로 선택적 link 추적
+수정 내용: Symbolic link 생성을 위한 system call 추가
+구현 방법:
+- Target path를 data block에 저장
+- 새로운 inode를 T_SYMLINK type으로 생성
+- Directory entry에 등록
+목적: Symbolic link 생성 기능 제공
+
+#### 3) Path Resolution 개선
+파일: `fs.c`
+```c
+static struct inode* namex(char *path, int nameiparent, char *name) {
+  // ...
+  struct inode *ip = iget(ROOTDEV, ROOTINO);
+  int follow_count = 0;
+
+  while((path = skipelem(path, name)) != 0) {
+    // ...
+    ip = dirlookup(ip, name, 0);
+    if(ip == 0)
+      return 0;
+    
+    if(ip->type == T_SYMLINK && follow_count++ < 10) {
+      char target[MAXPATH];
+      if(readi(ip, 0, (uint64)target, 0, MAXPATH) > 0) {
+        iunlockput(ip);
+        if((ip = namei(target)) == 0)
+          return 0;
+        ilock(ip);
+      }
+    }
+    // ...
+  }
+  // ...
+}
+```
+수정 내용: Path 탐색 시스템에 symbolic link 처리 추가
+구현 방법:
+- Symbolic link 감지 및 처리
+- Recursive resolution 구현
+- 순환 참조 방지 (최대 10번까지만 순회)
+목적: Symbolic link의 안전한 처리 보장
 
 # 3. Results
 
