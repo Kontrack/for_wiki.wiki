@@ -81,18 +81,23 @@ COW fork를 구현하면 다음과 같이 개선됩니다:
 
 ### 1. Copy-on-Write Fork 구현
 
-#### 1.1 Reference Counting (kalloc.c)
+Copy-on-Write Fork를 구현하기 위해 다음과 같은 단계로 구현했습니다:
+
+#### 1.1 Reference Counting 구현 (kalloc.c)
+
+1) 참조 카운트 관리를 위한 전역 구조체 정의:
 ```c
-// Reference count array for physical pages
 struct {
-  struct spinlock lock;
-  int count[(PHYSTOP - KERNBASE) / PGSIZE];
+  struct spinlock lock;  // 동시 접근 제어를 위한 스핀락
+  int count[(PHYSTOP - KERNBASE) / PGSIZE];  // 각 물리 페이지별 참조 횟수 저장
 } refcount;
 ```
-- 물리 페이지의 참조 횟수를 추적하기 위한 배열 구조체
-- PHYSTOP - KERNBASE 크기만큼의 물리 메모리 공간을 페이지 단위로 관리
-- spinlock으로 동시 접근 제어
+- `lock`: 여러 프로세스가 동시에 참조 카운트를 수정하는 것을 방지
+- `count[]`: 각 물리 페이지의 참조 횟수를 저장하는 배열
+  - 배열 크기는 전체 물리 메모리를 페이지 크기로 나눈 값
+  - 인덱스는 물리 주소를 PGSIZE로 나눈 값
 
+2) 물리 주소를 배열 인덱스로 변환하는 함수:
 ```c
 int pa2ref_index(uint64 pa) {
   if (pa < KERNBASE || pa >= PHYSTOP)
@@ -100,10 +105,11 @@ int pa2ref_index(uint64 pa) {
   return (pa - KERNBASE) / PGSIZE;
 }
 ```
-- 물리 주소를 refcount 배열의 인덱스로 변환
-- KERNBASE 미만이거나 PHYSTOP 이상인 잘못된 주소 체크
-- 페이지 크기(PGSIZE)로 나누어 인덱스 계산
+- `pa`: 변환할 물리 주소
+- 유효성 검사: KERNBASE보다 작거나 PHYSTOP보다 크면 -1 반환
+- 정상적인 경우: (물리주소 - KERNBASE) / PGSIZE 계산하여 인덱스 반환
 
+3) 참조 카운트 증가 함수:
 ```c
 void incref(void *pa) {
   int idx = pa2ref_index((uint64)pa);
@@ -115,15 +121,14 @@ void incref(void *pa) {
   release(&refcount.lock);
 }
 ```
-- 페이지의 참조 카운트를 증가시키는 함수
-- 잘못된 물리 주소에 대한 예외 처리
-- 락 획득/해제를 통한 동시성 제어
+- 락 획득 → 카운트 증가 → 락 해제의 순서로 동작
+- 잘못된 물리 주소에 대해서는 panic 호출
 
-#### 1.2 Modified Page Allocation (kalloc.c)
+#### 1.2 페이지 할당/해제 수정 (kalloc.c)
+
+1) 페이지 해제 함수 수정:
 ```c
 void kfree(void *pa) {
-  // ... 기존 검증 코드 ...
-
   int idx = pa2ref_index((uint64)pa);
   if(idx < 0)
     panic("kfree: invalid pa");
@@ -133,13 +138,12 @@ void kfree(void *pa) {
     refcount.count[idx]--;
     if(refcount.count[idx] > 0) {
       release(&refcount.lock);
-      return;  // 아직 다른 프로세스가 사용 중
+      return;
     }
   }
   release(&refcount.lock);
 
-  // 실제 페이지 해제 로직
-  memset(pa, 1, PGSIZE);  // 보안을 위해 메모리 내용 삭제
+  memset(pa, 1, PGSIZE);
   struct run *r = (struct run*)pa;
   acquire(&kmem.lock);
   r->next = kmem.freelist;
@@ -147,11 +151,15 @@ void kfree(void *pa) {
   release(&kmem.lock);
 }
 ```
-- 페이지 해제 함수 수정
-- 참조 카운트 확인 후 실제 해제 여부 결정
-- 참조 카운트가 0이 될 때만 실제로 메모리 해제
-- 메모리 내용을 1로 채워 보안 강화
+실행 단계:
+1. 물리 주소의 유효성 검사
+2. 참조 카운트 확인 및 감소
+3. 카운트가 0이 되면:
+   - 페이지 내용을 1로 초기화 (보안)
+   - 프리리스트에 페이지 추가
+   - kmem 락을 통해 메모리 할당자 보호
 
+2) 페이지 할당 함수 수정:
 ```c
 void* kalloc(void) {
   struct run *r;
@@ -162,22 +170,27 @@ void* kalloc(void) {
   release(&kmem.lock);
 
   if(r) {
-    memset((char*)r, 5, PGSIZE);  // 디버깅을 위해 5로 초기화
+    memset((char*)r, 5, PGSIZE);
     int idx = pa2ref_index((uint64)r);
     if(idx < 0)
       panic("kalloc");
     acquire(&refcount.lock);
-    refcount.count[idx] = 1;  // 새로 할당된 페이지의 참조 카운트 초기화
+    refcount.count[idx] = 1;
     release(&refcount.lock);
   }
   return (void*)r;
 }
 ```
-- 페이지 할당 함수 수정
-- 새로 할당된 페이지의 참조 카운트를 1로 초기화
-- 디버깅을 위해 메모리를 5로 초기화
+실행 단계:
+1. kmem 락 획득
+2. 프리리스트에서 페이지 할당
+3. 할당된 페이지가 있으면:
+   - 페이지 내용을 5로 초기화 (디버깅용)
+   - 참조 카운트를 1로 초기화
+4. 할당된 페이지 주소 반환
 
-#### 1.3 Modified Fork Implementation (vm.c)
+#### 1.3 Fork 구현 수정 (vm.c)
+
 ```c
 int uvmcopy(pagetable_t old, pagetable_t new, uint64 sz) {
   pte_t *pte;
@@ -192,66 +205,54 @@ int uvmcopy(pagetable_t old, pagetable_t new, uint64 sz) {
     
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-
-    // 페이지를 읽기 전용으로 변경
     flags &= ~PTE_W;
     *pte = PA2PTE(pa) | flags;
 
-    // 자식 프로세스에도 동일한 물리 페이지를 읽기 전용으로 매핑
     if(mappages(new, i, PGSIZE, pa, flags) != 0){
       goto err;
     }
-
-    // 공유된 페이지의 참조 카운트 증가
     incref((void*)pa);
   }
   return 0;
-
- err:
-  uvmunmap(new, 0, i / PGSIZE, 1);
-  return -1;
 }
 ```
-- fork() 시 페이지 복사 대신 공유하도록 수정
-- 부모 프로세스의 페이지를 읽기 전용으로 변경
-- 자식 프로세스에 동일한 물리 페이지를 읽기 전용으로 매핑
-- 각 공유 페이지의 참조 카운트 증가
+실행 단계:
+1. 부모 프로세스의 각 페이지에 대해:
+   - `walk()`: 페이지 테이블 엔트리(PTE) 찾기
+   - `PTE2PA()`: PTE에서 물리 주소 추출
+   - `PTE_FLAGS()`: PTE의 플래그 비트들 추출
+2. 페이지를 읽기 전용으로 변경:
+   - `flags &= ~PTE_W`: 쓰기 권한 비트 제거
+   - 수정된 플래그로 PTE 업데이트
+3. 자식 프로세스에 매핑:
+   - `mappages()`: 동일한 물리 페이지를 자식의 페이지 테이블에 매핑
+   - 같은 플래그(읽기 전용)를 사용
+4. 공유 설정:
+   - `incref()`: 공유된 페이지의 참조 카운트 증가
 
 ### 2. Large Files 구현
 
-#### 2.1 Modified Inode Structure (fs.h)
+#### 2.1 아이노드 구조체 수정 (fs.h)
+
 ```c
 struct inode {
-  uint dev;           // Device number
-  uint inum;          // Inode number
-  int ref;            // Reference count
-  struct sleeplock lock;
-  int valid;          
-
-  short type;         // File type
-  short major;
-  short minor;
-  short nlink;
-  uint size;
   uint addrs[NDIRECT+2];   // Data block addresses
-                          // NDIRECT개의 직접 블록
-                          // 1개의 간접 블록
-                          // 1개의 이중 간접 블록
-};
+}
 ```
-- 아이노드 구조체에 이중 간접 블록 주소 추가
-- NDIRECT개의 직접 블록 (0-10번 인덱스)
-- 1개의 간접 블록 (11번 인덱스)
-- 1개의 이중 간접 블록 (12번 인덱스)
+구성 요소:
+- `addrs[0..NDIRECT-1]`: 직접 블록 주소들 (0-10번 인덱스)
+- `addrs[NDIRECT]`: 간접 블록 주소 (11번 인덱스)
+- `addrs[NDIRECT+1]`: 이중 간접 블록 주소 (12번 인덱스)
 
-#### 2.2 Block Allocation (fs.c)
+#### 2.2 블록 할당 구현 (fs.c)
+
 ```c
 static uint bmap(struct inode *ip, uint bn) {
   uint addr, *a;
   struct buf *bp;
 
   // 직접 블록 처리
-  if(bn < NDIRECT){
+  if(bn < NDIRECT) {
     if((addr = ip->addrs[bn]) == 0)
       ip->addrs[bn] = addr = balloc(ip->dev);
     return addr;
@@ -259,12 +260,12 @@ static uint bmap(struct inode *ip, uint bn) {
   bn -= NDIRECT;
 
   // 간접 블록 처리
-  if(bn < NINDIRECT){
+  if(bn < NINDIRECT) {
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
+    if((addr = a[bn]) == 0) {
       a[bn] = addr = balloc(ip->dev);
       log_write(bp);
     }
@@ -274,151 +275,99 @@ static uint bmap(struct inode *ip, uint bn) {
   bn -= NINDIRECT;
 
   // 이중 간접 블록 처리
-  if(bn < NDINDIRECT){
-    // 첫 번째 레벨 간접 블록 로드
+  if(bn < NDINDIRECT) {
+    // 1차 간접 블록
     if((addr = ip->addrs[NDIRECT+1]) == 0)
       ip->addrs[NDIRECT+1] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
     uint index1 = bn / NINDIRECT;
     
-    // 두 번째 레벨 간접 블록 로드
-    if((addr = a[index1]) == 0){
+    // 2차 간접 블록
+    if((addr = a[index1]) == 0) {
       addr = balloc(ip->dev);
-      if(addr){
-        a[index1] = addr;
-        log_write(bp);
-      }
+      a[index1] = addr;
+      log_write(bp);
     }
     brelse(bp);
     
-    // 실제 데이터 블록 주소 로드
-    struct buf *bp2 = bread(ip->dev, addr);
-    a = (uint*)bp2->data;
+    // 실제 데이터 블록
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
     uint index2 = bn % NINDIRECT;
-    if((addr = a[index2]) == 0){
+    if((addr = a[index2]) == 0) {
       addr = balloc(ip->dev);
-      if(addr){
-        a[index2] = addr;
-        log_write(bp2);
-      }
+      a[index2] = addr;
+      log_write(bp);
     }
-    brelse(bp2);
+    brelse(bp);
     return addr;
   }
-
-  panic("bmap: out of range");
 }
 ```
-- 블록 번호(bn)에 따른 실제 디스크 블록 주소 매핑
-- 직접 블록: 바로 접근
-- 간접 블록: 한 번의 추가 디스크 접근
-- 이중 간접 블록: 두 번의 추가 디스크 접근
-- 필요한 경우 새로운 블록 할당
+실행 단계:
+1. 직접 블록 (bn < NDIRECT):
+   - 바로 `addrs[]` 배열에서 주소 반환
+   - 없으면 새 블록 할당
+
+2. 간접 블록 (bn < NINDIRECT):
+   - 간접 블록 버퍼 읽기
+   - 버퍼에서 블록 주소 찾기
+   - 없으면 새 블록 할당
+   - 버퍼 해제
+
+3. 이중 간접 블록 (bn < NDINDIRECT):
+   - 1차 간접 블록 처리:
+     - 버퍼 읽기
+     - index1 = bn / NINDIRECT로 엔트리 찾기
+   - 2차 간접 블록 처리:
+     - 버퍼 읽기
+     - index2 = bn % NINDIRECT로 실제 블록 주소 찾기
+   - 각 단계에서 필요시 새 블록 할당
 
 ### 3. Symbolic Links 구현
 
-#### 3.1 Symlink System Call (sysfile.c)
+#### 3.1 Symlink 시스템 콜 구현 (sysfile.c)
+
 ```c
 uint64 sys_symlink(void) {
   char target[MAXPATH], path[MAXPATH];
   struct inode *ip;
 
-  // 사용자 공간에서 경로 문자열 복사
   if(argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
     return -1;
 
-  begin_op();  // 파일 시스템 트랜잭션 시작
+  begin_op();
 
-  // 심볼릭 링크용 새 아이노드 생성
-  if((ip = create(path, T_SYMLINK, 0, 0)) == 0){
+  if((ip = create(path, T_SYMLINK, 0, 0)) == 0) {
     end_op();
     return -1;
   }
 
-  // 대상 경로를 아이노드의 데이터 블록에 저장
-  if(writei(ip, 0, (uint64)target, 0, strlen(target)) != strlen(target)){
+  if(writei(ip, 0, (uint64)target, 0, strlen(target)) != strlen(target)) {
     iunlockput(ip);
     end_op();
     return -1;
   }
 
   iunlockput(ip);
-  end_op();  // 파일 시스템 트랜잭션 종료
+  end_op();
   return 0;
 }
 ```
-- 심볼릭 링크 생성을 위한 시스템 콜
-- 대상 경로와 링크 경로를 인자로 받음
-- T_SYMLINK 타입의 새로운 아이노드 생성
-- 대상 경로를 아이노드의 데이터 블록에 저장
-- 파일 시스템 트랜잭션으로 일관성 보장
+실행 단계:
+1. 인자 처리:
+   - `target`: 심볼릭 링크가 가리킬 대상 경로
+   - `path`: 생성할 심볼릭 링크의 경로
+   - `argstr()`: 사용자 공간에서 문자열 복사
 
-# 3. Testing
+2. 파일 시스템 작업:
+   - `begin_op()`: 트랜잭션 시작
+   - `create()`: T_SYMLINK 타입의 새 아이노드 생성
+   - `writei()`: 대상 경로를 아이노드 데이터에 저장
+   - `iunlockput()`: 아이노드 잠금 해제 및 참조 감소
+   - `end_op()`: 트랜잭션 종료
 
----
+# 3. Results
 
-다음과 같은 테스트 케이스들을 통해 구현의 정확성을 검증했습니다:
-
-1. Copy-on-Write 테스트
-   - fork 후 부모/자식 프로세스가 각각 메모리 쓰기
-   - fork 후 즉시 exec 호출
-   - 여러 번의 연속적인 fork 호출
-   - 메모리 사용량 및 성능 측정
-
-2. Large Files 테스트
-   - 큰 파일 생성 및 쓰기
-   - 직접/간접/이중간접 블록 할당 확인
-   - 파일 크기 제한 테스트
-   - 파일 시스템 일관성 검사
-
-3. Symbolic Links 테스트
-   - 심볼릭 링크 생성 및 접근
-   - 순환 참조 처리
-   - 깊은 심볼릭 링크 체인
-   - 링크 대상 삭제 시 동작
-
-# 4. Results
-
----
-
-구현 결과 다음과 같은 개선사항을 확인할 수 있었습니다:
-
-1. Copy-on-Write Fork
-   - 메모리 사용량 최적화
-   - fork() 호출 시간 단축
-   - 실제 쓰기 발생 시에만 페이지 복사
-
-2. Large Files
-   - 최대 파일 크기 증가
-   - 효율적인 블록 관리
-   - 파일 시스템 안정성 유지
-
-3. Symbolic Links
-   - 유연한 파일 시스템 구조
-   - 안전한 링크 처리
-   - 기존 파일 시스템과의 호환성
-
-# 5. Conclusion
-
----
-
-이번 프로젝트를 통해 XV6의 세 가지 주요 기능을 성공적으로 구현했습니다:
-
-1. Copy-on-Write Fork
-   - 메모리 효율성 향상
-   - 성능 최적화
-   - 안정적인 페이지 관리
-
-2. Large Files
-   - 파일 시스템 확장
-   - 큰 파일 지원
-   - 효율적인 블록 관리
-
-3. Symbolic Links
-   - 새로운 파일 시스템 기능
-   - 유연한 파일 참조
-   - 안전한 링크 처리
-
-이러한 개선사항들은 실제 운영체제에서도 널리 사용되는 기능들로,
-이번 구현을 통해 현대 운영체제의 주요 기능들에 대한 깊은 이해를 얻을 수 있었습니다. 
+# 4. Troubleshooting 
