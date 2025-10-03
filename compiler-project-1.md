@@ -348,7 +348,7 @@ whitespace  [ \t]+
 
 ## 1. Expected Output Format
 ```
-C-MINUS COMPILATION: test.cm
+C-MINUS COMPILATION: test.1.txt
 	4: reserved word: int
 	4: ID, name= gcd
 	4: (
@@ -379,26 +379,9 @@ C-MINUS COMPILATION: test.cm
   - 숫자: "NUM, val= xxx"
   - 기호: 해당 기호 그대로 출력
 
-## 2. Compilation Commands
-### Method #1 (DFA Implementation)
-```bash
-# Compile C implementation
-make cminus_cimpl
+- 정상적으로 출력되는 것을 볼 수 있었다.
+- 이후 정답 레퍼런스파일과 완전히 일치하는지 diff를 통해 비교해보았다.
 
-# Run scanner
-./cminus_cimpl test.cm
-```
-
-### Method #2 (Lex Implementation)
-```bash
-# Compile Lex implementation
-make cminus_lex
-
-# Run scanner
-./cminus_lex test.cm
-```
-
-## 3. Test Cases Verification
 ```bash
 # Test with provided test cases
 ./cminus_cimpl test.1.txt > my_result.1.txt
@@ -408,6 +391,7 @@ make cminus_lex
 diff my_result.1.txt result.1.txt
 diff my_result.2.txt result.2.txt
 ```
+- diff의 결과 정답 레퍼런스파일과 일치하게 작동하는 것으로 나왔다.
 
 ---
 
@@ -417,7 +401,7 @@ diff my_result.2.txt result.2.txt
 **문제**: `make: *** No rule to make target 'cminus.l', needed by 'lex.yy.c'. Stop.`
 
 **원인**: 
-- Makefile은 현재 디렉토리에서 `cminus.l`을 찾는데, 실제로는 `lex/cminus.l` 경로에 있음
+- Makefile은 현재 디렉토리에서 `cminus.l`을 찾는데, 실제로는 `lex/cminus.l` 경로에 있었다.
 
 **해결 방법**:
 ```bash
@@ -435,46 +419,3 @@ cp lex/cminus.l cminus.l
 - DFA에서 `{`를 LBRACE 토큰으로 처리
 - `/`를 만나면 다음 문자가 `*`인지 확인하여 주석 시작 여부 결정
 - 주석 내부에서 `*/` 패턴을 찾아 주석 종료
-
-## 3. Two-Character Operators
-**문제**: `=`와 `==`, `<`와 `<=` 등 2문자 연산자 구분
-
-**설계 고려사항**:
-- DFA 방식: 중간 상태(INEQ, INLT 등)를 두어 다음 문자 확인
-- Lex 방식: 2문자 연산자를 먼저 정의하여 최장 일치 원칙 활용
-
-**구현**:
-- 첫 번째 문자를 읽고 중간 상태로 이동
-- 다음 문자를 확인하여 2문자 연산자인지 1문자 연산자인지 결정
-- 2문자 연산자가 아니면 ungetNextChar()로 문자 반환
-
-## 4. Identifier Pattern
-**문제**: TINY는 letter만 가능했지만, C-Minus는 letter(letter|digit)* 패턴
-
-**해결**:
-- scan.c: INID 상태에서 `isalpha(c)` → `isalnum(c)`로 변경
-- cminus.l: identifier 패턴을 `{letter}+` → `{letter}({letter}|{digit})*`로 수정
-
-## 5. Output Format Consistency
-**문제**: 탭과 스페이스를 혼용하면 채점 시 감점
-
-**주의사항**:
-- printToken() 함수에서 탭 문자(`\t`) 사용 확인
-- 출력 형식이 요구사항과 정확히 일치하는지 검증
-- diff 명령어로 예상 결과와 비교
-
-## 6. Docker Environment Setup
-**참고**: Docker 환경에서 테스트하는 경우
-
-```bash
-# Docker 이미지 빌드
-docker build -t cminus-compiler .
-
-# Docker 컨테이너 실행
-docker run -it -v "${PWD}:/work" cminus-compiler bash
-
-# 컨테이너 내부에서 컴파일 및 테스트
-cd /work
-make all
-./cminus_cimpl test.cm
-```
