@@ -405,11 +405,8 @@ diff의 결과 정답 레퍼런스파일과 일치하게 작동하는 것으로 
 
 **해결 방법**:
 ```bash
-# 방법 1: cminus.l을 현재 디렉토리로 복사
+# cminus.l을 현재 디렉토리로 복사
 cp lex/cminus.l cminus.l
-
-# 방법 2: Makefile 수정
-# lex.yy.c: cminus.l → lex.yy.c: lex/cminus.l
 ```
 
 ## 2. Comment Handling
