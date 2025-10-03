@@ -379,7 +379,8 @@ C-MINUS COMPILATION: test.1.txt
   - 숫자: "NUM, val= xxx"
   - 기호: 해당 기호 그대로 출력
 
-정상적으로 출력되는 것을 볼 수 있었다.
+정상적으로 출력되는 것을 확인할 수 있었다.
+
 이후 정답 레퍼런스파일과 완전히 일치하는지 diff를 통해 비교해보았다.
 
 ```bash
@@ -391,7 +392,7 @@ C-MINUS COMPILATION: test.1.txt
 diff my_result.1.txt result.1.txt
 diff my_result.2.txt result.2.txt
 ```
-- diff의 결과 정답 레퍼런스파일과 일치하게 작동하는 것으로 나왔다.
+diff의 결과 정답 레퍼런스파일과 일치하게 작동하는 것으로 나왔다.
 
 ---
 
