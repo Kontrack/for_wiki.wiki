@@ -1,205 +1,480 @@
 # Outline
 **목표** 
-- Implement the register file → asynchronous read and synchronous write
-- Combine the RF implementation with the ALU implementation in HW1
+- Implement the C-Minus Scanner using two methods
+- Method #1: DFA-based implementation using custom C code
+- Method #2: Lex (Flex) based automatic scanner generation
 
-<img width="603" alt="image" src="https://github.com/user-attachments/assets/e36a3bfc-ac1d-423c-8359-327da32b198d" />
+**C-Minus Language Specification**
+- Reserved words (6): `int`, `void`, `if`, `else`, `while`, `return`
+- Special symbols (19): `+`, `-`, `*`, `/`, `<`, `<=`, `>`, `>=`, `==`, `!=`, `=`, `;`, `,`, `(`, `)`, `[`, `]`, `{`, `}`
+- Identifier: `letter(letter|digit)*`
+- Number: `digit digit*` (at least one digit)
+- Comments: `/* */` (C-style, no nesting)
 
+---
 
 # 1. Design
 
-## 1. Asynchronous Read
-- 읽기 작업은 비동기적으로 이루어지도록 설계하였음 → rd_addr1과 rd_addr2의 값이 바뀌는 즉시 rd_data1과 rd_data2가 변경됨
-- 레지스터 파일에서 읽기는 clk 신호에 영향을 받지 않음 → 주소가 변경되는 대로, 레지스터에 저장된 데이터는 실시간으로 출력되도록 설계하였음
+## 1. Token Type Definition
+- C-Minus 언어의 모든 토큰 타입을 TokenType enum으로 정의
+- TINY 언어의 8개 예약어 → C-Minus의 6개 예약어로 변경
+- 2문자 연산자 지원을 위한 토큰 추가 (EQ, NE, LE, GE)
+- 배열 및 블록을 위한 괄호 토큰 추가 (LBRACKET, RBRACKET, LBRACE, RBRACE)
 
-## 2. Synchronous Write
-- 쓰기 작업은 동기식으로 이루어자도록 설계하였음 → positive edged에서만 write_data가 레지스터 파일에 쓰여짐
-- 쓰기는 clk 신호에 의해 동기화되며, RegWrite 신호가 활성화되었을 때에만 수행됨
+## 2. DFA State Machine Design (Method #1)
+- START: 초기 상태
+- INNUM: 숫자 리터럴 인식 중
+- INID: 식별자 인식 중
+- INEQ: `=` 다음 문자 확인 (`=` 또는 `==`)
+- INNE: `!` 다음 문자 확인 (`!=`)
+- INLT: `<` 다음 문자 확인 (`<` 또는 `<=`)
+- INGT: `>` 다음 문자 확인 (`>` 또는 `>=`)
+- INOVER: `/` 다음 문자 확인 (`/` 또는 `/*`)
+- INCOMMENT: 주석 처리 중
+- DONE: 토큰 인식 완료
+
+## 3. Lex Pattern Design (Method #2)
+- 정규 표현식을 사용하여 토큰 패턴 정의
+- 최장 일치 원칙을 활용하여 2문자 연산자를 1문자 연산자보다 먼저 배치
+- `/* */` 스타일 주석 처리를 위한 상태 기반 로직 구현
 
 ---
 
 # 2. Implement
 
-*본 프로젝트에서 ALU 관련 모듈은 HW1에서 구현한 모듈을 그대로 사용하였기 때문에 추가적으로 설명하지 않겠습니다.
-## 1. cpp에서 구현
-### • RF.cpp
-```cpp
-//RF.cpp
-⋯
-void RF::read(uint32_t rd_addr1, uint32_t rd_addr2, uint32_t* rd_data1, uint32_t* rd_data2) {
-	if (rd_addr1 != 0) {
-		*rd_data1 = register_files[rd_addr1];
-	}
-	else {
-		*rd_data1 = 0;
-	}
+## 1. Token Type Definition
+### • globals.h
+```c
+/* MAXRESERVED = the number of reserved words */
+#define MAXRESERVED 6
 
-	if (rd_addr2 != 0) {
-		*rd_data2 = register_files[rd_addr2];
-	}
-	else {
-		*rd_data2 = 0;
-	}
+typedef enum 
+    /* book-keeping tokens */
+   {ENDFILE,ERROR,
+    /* reserved words */
+    IF,ELSE,WHILE,RETURN,INT,VOID,
+    /* multicharacter tokens */
+    ID,NUM,
+    /* special symbols */
+    ASSIGN,EQ,NE,LT,LE,GT,GE,PLUS,MINUS,TIMES,OVER,LPAREN,RPAREN,LBRACE,RBRACE,LBRACKET,RBRACKET,SEMI,COMMA
+   } TokenType;
+```
+- MAXRESERVED 변경
+  - TINY의 8개 예약어 → C-Minus의 6개 예약어
+- TokenType enum 수정
+  - 예약어: IF, ELSE, WHILE, RETURN, INT, VOID
+  - 2문자 연산자 추가: EQ(==), NE(!=), LE(<=), GE(>=)
+  - 대입 연산자: ASSIGN(=)
+  - 괄호: LBRACE({), RBRACE(}), LBRACKET([), RBRACKET(])
+  - 구분자: COMMA(,)
+
+## 2. Main Configuration
+### • main.c
+```c
+/* set NO_PARSE to TRUE to get a scanner-only compiler */
+#define NO_PARSE TRUE
+
+/* allocate and set tracing flags */
+int EchoSource = FALSE;
+int TraceScan = TRUE;
+
+/* ... */
+fprintf(listing,"\nC-MINUS COMPILATION: %s\n",pgm);
+```
+- NO_PARSE 설정
+  - FALSE → TRUE로 변경하여 스캐너만 동작하도록 설정
+- TraceScan 활성화
+  - FALSE → TRUE로 변경하여 토큰 출력 활성화
+- 출력 메시지
+  - "TINY COMPILATION" → "C-MINUS COMPILATION"으로 변경
+
+## 3. Token Output Format
+### • util.c
+```c
+void printToken( TokenType token, const char* tokenString )
+{ switch (token)
+  { case IF:
+    case ELSE:
+    case WHILE:
+    case RETURN:
+    case INT:
+    case VOID:
+      fprintf(listing,
+         "reserved word: %s\n",tokenString);
+      break;
+    case ASSIGN: fprintf(listing,"=\n"); break;
+    case EQ: fprintf(listing,"==\n"); break;
+    case NE: fprintf(listing,"!=\n"); break;
+    case LT: fprintf(listing,"<\n"); break;
+    case LE: fprintf(listing,"<=\n"); break;
+    case GT: fprintf(listing,">\n"); break;
+    case GE: fprintf(listing,">=\n"); break;
+    case LBRACE: fprintf(listing,"{\n"); break;
+    case RBRACE: fprintf(listing,"}\n"); break;
+    case LBRACKET: fprintf(listing,"[\n"); break;
+    case RBRACKET: fprintf(listing,"]\n"); break;
+    case COMMA: fprintf(listing,",\n"); break;
+    /* ... */
+  }
 }
-
-void RF::write(uint32_t wr_addr, uint32_t wr_data, uint32_t RegWrite) {
-	if (RegWrite == 1 && wr_addr != 0) {
-		register_files[wr_addr] = wr_data;
-	}
-}
 ```
-- RF::read
-  - rd_addr1과 rd_addr2: 읽고자 하는 레지스터의 주소
-  - rd_addr1이 0이면 $zero 레지스터는 항상 0이므로 *rd_data1 = 0으로 설정
-  - rd_addr1이 0이 아니면 register_files[rd_addr1]의 값을 *rd_data1에 저장, rd_addr2에 대해서도 동일
-- RF::write
-  - RegWrite가 1일 경우에만 데이터를 레지스터 파일에 write
-  - wr_addr가 $zero인 경우에는 $zero 레지스터는 변경할 수 없으므로 아무 작업도 하지 않도록 설계함
-  - wr_addr가 $zero가 아니면, register_files[wr_addr]에 wr_data 값을 저장
+- 예약어 출력
+  - C-Minus의 6개 예약어에 대해 "reserved word: xxx" 형식으로 출력
+- 연산자 출력
+  - 대입 연산자 ASSIGN은 "="로 출력
+  - 비교 연산자 EQ는 "=="로 출력
+  - 부등호 연산자 NE는 "!="로 출력
+  - 2문자 비교 연산자 LE, GE 추가
+- 괄호 및 구분자
+  - 중괄호, 대괄호, 콤마 출력 형식 추가
 
-### • TOP.cpp
-```cpp
-//TOP.cpp
-⋯
-void TOP::tick(uint32_t rd_addr1, uint32_t rd_addr2,
-    uint32_t wr_addr, uint32_t shamt, uint32_t aluop,
-    uint32_t RegWrite, uint32_t* rd_data1, uint32_t* rd_data2,
-    uint32_t* wr_data) {
-
-    rf.read(rd_addr1, rd_addr2, rd_data1, rd_data2);
-
-    alu.compute(*rd_data1, *rd_data2, shamt, aluop, wr_data);
-
-    if (RegWrite == 1) {
-        rf.write(wr_addr, *wr_data, RegWrite);
-    }
-}
+## 4. Method #1: DFA Implementation
+### • scan.c - State Type
+```c
+/* states in scanner DFA */
+typedef enum
+   { START,INCOMMENT,INNUM,INID,INEQ,INNE,INLT,INGT,INOVER,DONE }
+   StateType;
 ```
-- 레지스터 읽기
-  - rd_addr1과 rd_addr2에 지정된 레지스터에서 데이터를 읽어 rd_data1과 rd_data2에 저장
-- ALU 연산
-  - ALU 클래스의 compute 메서드를 사용하여 두 레지스터의 데이터를 처리하고 연산 결과를 wr_data에 저장
-  - ALU class의 compute 함수에 rd_data1, rd_data2, shamt, aluop 값을 전달하고, 결과는 wr_data에 담김
-- 레지스터에 쓰기
-  - RegWrite가 1로 활성화되면, 계산된 결과(*wr_data)를 wr_addr에 해당하는 레지스터에 write
+- 2문자 연산자를 처리하기 위한 중간 상태 추가
+  - INEQ: `=` 또는 `==` 구분
+  - INNE: `!=` 인식
+  - INLT: `<` 또는 `<=` 구분
+  - INGT: `>` 또는 `>=` 구분
+  - INOVER: `/` 또는 `/*` (주석 시작) 구분
 
-## 2. verilog에서 구현
-### • RF.v
-```verilog
-//RF.v
-⋯
-    always @(*) begin
-        if (rd_addr1 != 0)  // $zero is always 0
-            rd_data1 = register_file[rd_addr1];
-        else
-            rd_data1 = 0;
-        
-        if (rd_addr2 != 0)  // $zero is always 0
-            rd_data2 = register_file[rd_addr2];
-        else
-            rd_data2 = 0;
-    end
-    
-	always @(posedge clk) begin
-		if (rst) begin
-			$readmemh("initial_reg.mem", register_file);
-        end else if (RegWrite && wr_addr != 0) begin  // If RegWrite is enabled, write to register
-            register_file[wr_addr] = wr_data;
-        end
-		// FILL what happens synchronously
-	end
+### • scan.c - Reserved Words Table
+```c
+static struct
+    { char* str;
+      TokenType tok;
+    } reservedWords[MAXRESERVED]
+   = {{"if",IF},{"else",ELSE},{"while",WHILE},
+      {"return",RETURN},{"int",INT},{"void",VOID}};
 ```
-- asynchronous read(always @(*) begin)
-  - rd_addr1과 rd_addr2에 해당하는 주소를 통해 레지스터 파일에서 데이터를 read
-  - **$zero**는 항상 0이므로, rd_addr1 또는 rd_addr2가 0일 경우 해당 값은 0으로 설정됨
-- synchronous write(always @(posedge clk) begin)
-  - **clk**의 positive edge에서 동작
-  - **rst**이 활성화되면 레지스터 파일을 초기화하고, **RegWrite**가 1일 경우에만 데이터를 지정된 레지스터 주소에 write
-  - else if 조건문의 **wr_addr != 0**은 $zero에 값을 쓰지 않기 위해 추가하였음
+- TINY의 8개 예약어 테이블을 C-Minus의 6개 예약어로 변경
 
-### • TOP.v
-```verilog
-//TOP.v
-⋯
-    wire [31:0] rf_rd_data1;
-    wire [31:0] rf_rd_data2;
-
-    RF rf_inst (
-        .clk(clk),
-        .rst(rst),
-        .rd_addr1(rd_addr1),
-        .rd_addr2(rd_addr2),
-        .rd_data1(rf_rd_data1),
-        .rd_data2(rf_rd_data2),
-        .RegWrite(RegWrite),
-        .wr_addr(wr_addr),
-        .wr_data(wr_data)
-    );
-
-    // Instantiate ALU (Arithmetic Logic Unit)
-    wire [31:0] alu_result;
-
-    ALU alu_inst (
-        .operand1(rf_rd_data1),
-        .operand2(rf_rd_data2),
-        .shamt(shamt),
-        .funct(funct),
-        .alu_result(alu_result)
-    );
-
-    // ALU result connects directly to the write data output
-    assign wr_data = alu_result; // ALU result is written to the register file
-
-    // Connect the read data outputs directly from RF
-    assign rd_data1 = rf_rd_data1;
-    assign rd_data2 = rf_rd_data2;
+### • scan.c - getToken() Function
+```c
+TokenType getToken(void)
+{
+   /* ... */
+   while (state != DONE)
+   { int c = getNextChar();
+     save = TRUE;
+     switch (state)
+     { case START:
+         if (isdigit(c))
+           state = INNUM;
+         else if (isalpha(c))
+           state = INID;
+         else if (c == '=')
+           state = INEQ;
+         else if (c == '!')
+           state = INNE;
+         else if (c == '<')
+           state = INLT;
+         else if (c == '>')
+           state = INGT;
+         else if (c == '/')
+           state = INOVER;
+         else
+         { state = DONE;
+           switch (c)
+           { case '[':
+               currentToken = LBRACKET;
+               break;
+             case ']':
+               currentToken = RBRACKET;
+               break;
+             case '{':
+               currentToken = LBRACE;
+               break;
+             case '}':
+               currentToken = RBRACE;
+               break;
+             case ',':
+               currentToken = COMMA;
+               break;
+             /* ... */
+           }
+         }
+         break;
 ```
-- RF 인스턴스화(RF rf_inst)
-  - TOP 모듈에서 RF 모듈을 인스턴스화
-  - rd_addr1과 rd_addr2로 레지스터에서 데이터를 읽고, wr_addr와 wr_data로 ALU 결과를 레지스터 파일에 씀
-- ALU 인스턴스화(ALU alu_inst)
-  - TOP 모듈에서 ALU 모듈을 인스턴스화
-  - operand1과 operand2으로 rf_rd_data1, rf_rd_data2를 넣어줌
-- Write
-  - 연산 결과인 alu_result를 wr_data에 assign하여 레지스터 파일에 쓸 값으로 넘김
-  - rd_data1, rd_data2 레지스터 파일에서 읽어온 값을 그대로 넘김
+- START 상태에서의 문자 분기
+  - `=`, `!`, `<`, `>`, `/` → 각각의 중간 상태로 이동
+  - 괄호 및 구분자 → 즉시 토큰 인식 완료
+
+```c
+       case INEQ:
+         state = DONE;
+         if (c == '=')
+           currentToken = EQ;
+         else
+         { ungetNextChar();
+           save = FALSE;
+           currentToken = ASSIGN;
+         }
+         break;
+       case INNE:
+         state = DONE;
+         if (c == '=')
+           currentToken = NE;
+         else
+         { ungetNextChar();
+           save = FALSE;
+           currentToken = ERROR;
+         }
+         break;
+```
+- 2문자 연산자 처리
+  - INEQ: `==`이면 EQ 토큰, 아니면 ASSIGN 토큰
+  - INNE: `!=`이면 NE 토큰, 아니면 ERROR (C-Minus에서 `!`는 단독으로 사용 불가)
+  - INLT, INGT도 동일한 패턴으로 처리
+
+```c
+       case INOVER:
+         if (c == '*')
+         { save = FALSE;
+           state = INCOMMENT;
+         }
+         else
+         { ungetNextChar();
+           save = FALSE;
+           state = DONE;
+           currentToken = OVER;
+         }
+         break;
+       case INCOMMENT:
+         save = FALSE;
+         if (c == EOF)
+         { state = DONE;
+           currentToken = ENDFILE;
+         }
+         else if (c == '*')
+         { int c2 = getNextChar();
+           if (c2 == '/')
+             state = START;
+           else
+             ungetNextChar();
+         }
+         break;
+```
+- 주석 처리
+  - INOVER: `/` 다음 `*`이면 주석 시작, 아니면 나눗셈 연산자
+  - INCOMMENT: `*/`를 찾을 때까지 모든 문자 무시
+
+```c
+       case INID:
+         if (!isalnum(c))
+         { ungetNextChar();
+           save = FALSE;
+           state = DONE;
+           currentToken = ID;
+         }
+         break;
+```
+- 식별자 인식
+  - isalpha → isalnum으로 변경하여 숫자 포함 가능하도록 수정
+  - letter로 시작하지만 이후 letter|digit 가능
+
+## 5. Method #2: Lex Implementation
+### • lex/cminus.l - Definition Section
+```lex
+%{
+#include "globals.h"
+#include "util.h"
+#include "scan.h"
+char tokenString[MAXTOKENLEN+1];
+%}
+
+digit       [0-9]
+number      {digit}+
+letter      [a-zA-Z]
+identifier  {letter}({letter}|{digit})*
+newline     \n
+whitespace  [ \t]+
+```
+- 정규 표현식 정의
+  - identifier: letter로 시작, 이후 letter 또는 digit 가능
+
+### • lex/cminus.l - Rule Section
+```lex
+"if"            {return IF;}
+"else"          {return ELSE;}
+"while"         {return WHILE;}
+"return"        {return RETURN;}
+"int"           {return INT;}
+"void"          {return VOID;}
+"="             {return ASSIGN;}
+"=="            {return EQ;}
+"!="            {return NE;}
+"<"             {return LT;}
+"<="            {return LE;}
+">"             {return GT;}
+">="            {return GE;}
+"["             {return LBRACKET;}
+"]"             {return RBRACKET;}
+"{"             {return LBRACE;}
+"}"             {return RBRACE;}
+","             {return COMMA;}
+{number}        {return NUM;}
+{identifier}    {return ID;}
+```
+- 토큰 규칙
+  - 예약어: 6개의 C-Minus 예약어
+  - 2문자 연산자를 1문자 연산자보다 먼저 정의 (최장 일치 원칙)
+  - 괄호 및 구분자 추가
+
+```lex
+"/*"            { char c;
+                  char c_prev = ' ';
+                  do
+                  { c = input();
+                    if (c == EOF) break;
+                    if (c == '\n') lineno++;
+                    if (c_prev == '*' && c == '/') break;
+                    c_prev = c;
+                  } while (1);
+                }
+```
+- 주석 처리
+  - `/*`를 만나면 `*/`를 찾을 때까지 모든 문자 무시
+  - 줄바꿈 문자를 만나면 lineno 증가
 
 ---
 
 # 3. Result
-## 1. cpp 실행 결과
-```linux
-kontrack@DESKTOP-BJ4BPMI:~/HW2$ make
-g++ -Wall -Wextra -O2 -c main.cpp -o main.o
-g++ -Wall -Wextra -O2 -c ALU.cpp -o ALU.o
-g++ -Wall -Wextra -O2 -c RF.cpp -o RF.o
-g++ -Wall -Wextra -O2 -c TOP.cpp -o TOP.o
-g++ -Wall -Wextra -O2 -o top main.o ALU.o RF.o TOP.o
-kontrack@DESKTOP-BJ4BPMI:~/HW2$ ./top
+
+## 1. Expected Output Format
 ```
-<img width="658" alt="image" src="https://github.com/user-attachments/assets/50b165d4-8363-4124-9d2d-a56002b4359b" />
-
-
-make을 통해 컴파일 하여 생성된 top를 실행 한 결과 정상적으로 .mem 파일이 생성되었다. 이를 추후 verilog 테스트를 위해 vivado 프로젝트의 memory file에 넣어주었다.
-
-## 2. verilog 실행 결과
-```verilog
-⋯
-PASSED
-PASSED
-PASSED
-PASSED = 10000, FAILED = 0
-$finish called at time : 100035 ns : File "C:/Users/LG/HW2/HW2.srcs/sources_1/imports/verilog/TOP_tb.v" Line 124
+C-MINUS COMPILATION: test.cm
+	4: reserved word: int
+	4: ID, name= gcd
+	4: (
+	4: reserved word: int
+	4: ID, name= u
+	4: ,
+	4: reserved word: int
+	4: ID, name= v
+	4: )
+	5: {
+	6: reserved word: if
+	6: (
+	6: ID, name= v
+	6: ==
+	6: NUM, val= 0
+	6: )
+	6: reserved word: return
+	6: ID, name= u
+	6: ;
+	...
+	17: EOF
 ```
-모든 testline에 대해 성공을 반환하였다.
+- 출력 형식
+  - 탭 문자로 들여쓰기
+  - 줄 번호 출력
+  - 예약어: "reserved word: xxx"
+  - 식별자: "ID, name= xxx"
+  - 숫자: "NUM, val= xxx"
+  - 기호: 해당 기호 그대로 출력
+
+## 2. Compilation Commands
+### Method #1 (DFA Implementation)
+```bash
+# Compile C implementation
+make cminus_cimpl
+
+# Run scanner
+./cminus_cimpl test.cm
+```
+
+### Method #2 (Lex Implementation)
+```bash
+# Compile Lex implementation
+make cminus_lex
+
+# Run scanner
+./cminus_lex test.cm
+```
+
+## 3. Test Cases Verification
+```bash
+# Test with provided test cases
+./cminus_cimpl test.1.txt > my_result.1.txt
+./cminus_cimpl test.2.txt > my_result.2.txt
+
+# Compare with expected results
+diff my_result.1.txt result.1.txt
+diff my_result.2.txt result.2.txt
+```
 
 ---
 
 # 4. Troubleshooting
-## 1. positive edge
-- cpp의 skeleton code 상으로는 positive edge가 따로 구현된 부분이 보이지 않아 이를 구현해야 하는 것인지 고민하였다.
-  - tick 함수에 대한 반복적인 호출이 clock cycle을 시뮬레이션하는 역할을 하며, 이를 positive edge라고 간주하면 된다는 것을 깨달았다.
 
-## 2. RegWrite
-- TOP.cpp에서 RegWrite를 검사하고 1이면 RF.cpp의 write로 넘기는데 이때 또 RegWrite을 같이 넘겨 RF.cpp에서도 해당 값을 재차 확인한다. 때문에 이것이 redundunt하다고 생각하였다.
-  - 처음부터 skeleton code의 argument로 tick과 write에 RegWrite가 들어가 있었기 때문에 원형 보존을 위해 굳이 수정하진 않았다.
+## 1. Makefile Path Issue
+**문제**: `make: *** No rule to make target 'cminus.l', needed by 'lex.yy.c'. Stop.`
+
+**원인**: 
+- Makefile은 현재 디렉토리에서 `cminus.l`을 찾는데, 실제로는 `lex/cminus.l` 경로에 있음
+
+**해결 방법**:
+```bash
+# 방법 1: cminus.l을 현재 디렉토리로 복사
+cp lex/cminus.l cminus.l
+
+# 방법 2: Makefile 수정
+# lex.yy.c: cminus.l → lex.yy.c: lex/cminus.l
+```
+
+## 2. Comment Handling
+**문제**: C 스타일 주석(`/* */`)과 TINY 스타일 주석(`{}`)의 차이
+
+**해결**: 
+- DFA에서 `{`를 LBRACE 토큰으로 처리
+- `/`를 만나면 다음 문자가 `*`인지 확인하여 주석 시작 여부 결정
+- 주석 내부에서 `*/` 패턴을 찾아 주석 종료
+
+## 3. Two-Character Operators
+**문제**: `=`와 `==`, `<`와 `<=` 등 2문자 연산자 구분
+
+**설계 고려사항**:
+- DFA 방식: 중간 상태(INEQ, INLT 등)를 두어 다음 문자 확인
+- Lex 방식: 2문자 연산자를 먼저 정의하여 최장 일치 원칙 활용
+
+**구현**:
+- 첫 번째 문자를 읽고 중간 상태로 이동
+- 다음 문자를 확인하여 2문자 연산자인지 1문자 연산자인지 결정
+- 2문자 연산자가 아니면 ungetNextChar()로 문자 반환
+
+## 4. Identifier Pattern
+**문제**: TINY는 letter만 가능했지만, C-Minus는 letter(letter|digit)* 패턴
+
+**해결**:
+- scan.c: INID 상태에서 `isalpha(c)` → `isalnum(c)`로 변경
+- cminus.l: identifier 패턴을 `{letter}+` → `{letter}({letter}|{digit})*`로 수정
+
+## 5. Output Format Consistency
+**문제**: 탭과 스페이스를 혼용하면 채점 시 감점
+
+**주의사항**:
+- printToken() 함수에서 탭 문자(`\t`) 사용 확인
+- 출력 형식이 요구사항과 정확히 일치하는지 검증
+- diff 명령어로 예상 결과와 비교
+
+## 6. Docker Environment Setup
+**참고**: Docker 환경에서 테스트하는 경우
+
+```bash
+# Docker 이미지 빌드
+docker build -t cminus-compiler .
+
+# Docker 컨테이너 실행
+docker run -it -v "${PWD}:/work" cminus-compiler bash
+
+# 컨테이너 내부에서 컴파일 및 테스트
+cd /work
+make all
+./cminus_cimpl test.cm
+```
