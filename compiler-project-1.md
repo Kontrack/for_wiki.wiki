@@ -379,8 +379,8 @@ C-MINUS COMPILATION: test.1.txt
   - 숫자: "NUM, val= xxx"
   - 기호: 해당 기호 그대로 출력
 
-- 정상적으로 출력되는 것을 볼 수 있었다.
-- 이후 정답 레퍼런스파일과 완전히 일치하는지 diff를 통해 비교해보았다.
+정상적으로 출력되는 것을 볼 수 있었다.
+이후 정답 레퍼런스파일과 완전히 일치하는지 diff를 통해 비교해보았다.
 
 ```bash
 # Test with provided test cases
