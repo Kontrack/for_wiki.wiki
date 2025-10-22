@@ -1407,21 +1407,6 @@ networks:
     name: library_library-network  # Docker Compose가 생성한 실제 네트워크명
 ```
 
-**3단계**: 컨테이너 재시작
-```bash
-cd ~/kontrack/upbit_auto_trading
-docker-compose -f docker-compose_server.yml up -d nginx
-
-cd ~/library
-docker-compose up -d
-```
-
-**검증**:
-```bash
-# Nginx 컨테이너에서 backend 핑 테스트
-docker exec kontrack-nginx ping -c 3 library-backend
-```
-
 ## 2. 한글 인코딩 문제
 
 ### 문제 상황
@@ -1492,22 +1477,6 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0
 });
-```
-
-**5단계**: 기존 데이터 재생성
-```bash
-# 기존 볼륨 삭제 후 재생성
-docker-compose down
-docker volume rm library_library_mysql_data
-docker-compose up -d
-```
-
-**검증**:
-```sql
--- MySQL 컨테이너에서 확인
-docker exec -it library-mysql mysql -uroot -p
-SHOW VARIABLES LIKE 'character_set%';
--- 모든 character_set 변수가 utf8mb4여야 함
 ```
 
 ## 3. 동시 회원가입 레이스 컨디션
@@ -1581,16 +1550,10 @@ router.post('/register', async (req, res) => {
 ```
 
 **핵심 원리**:
-1. **Application Level 검증 제거**: SELECT 쿼리 없이 바로 INSERT
-2. **Database Level 제어**: PRIMARY KEY가 동시성을 자동으로 제어
-3. **Optimistic Locking**: 충돌 발생 시 에러로 처리
+애플리케이션 레벨에서 중복 검증을 수행하지 않고, 데이터베이스 자체의 제약 조건을 활용해 동시성 문제를 제어한다.
+즉, 클라이언트에서는 SELECT 쿼리로 사전 확인을 하지 않고 바로 INSERT를 수행하며,
+PRIMARY KEY 제약 조건이 동일한 ID의 중복 삽입을 자동으로 차단한다.
 
-**타임라인**:
-```
-T1: User A: INSERT (id='test') → BEGIN
-T2: User B: INSERT (id='test') → WAIT (A's lock)
-T3: User A: COMMIT → SUCCESS
-T4: User B: ER_DUP_ENTRY → ROLLBACK
-```
-
----
+이 과정에서 데이터베이스는 내부적으로 Optimistic Locking 방식으로 작동하여,
+동시에 여러 요청이 들어올 경우 충돌이 발생하면 에러를 반환하고 트랜잭션을 롤백한다.
+이를 통해 불필요한 락(lock) 경쟁 없이도 안전한 데이터 일관성을 유지할 수 있다.
