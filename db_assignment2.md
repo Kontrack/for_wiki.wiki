@@ -8,7 +8,20 @@
 
 # 0. System Overview
 
-## 0-1. 현재 상황
+## 0-1. 기존 환경
+집에서 개인 워크스테이션을 운영 중이며, kontrack.kr이라는 도메인을 보유하고 있다.
+이를 활용하여 기존 도메인에 library.kontrack.kr라는 DNS 레코드를 새롭게 할당하고,
+해당 레코드를 도서관 관리 시스템 전용 서버 컨테이너 환경과 연결하였다.
+
+워크스테이션은 Ubuntu 24.04 LTS 기반으로 동작하며,
+Docker 및 Docker Compose를 이용해 각 서비스(백엔드, MySQL, Nginx Reverse Proxy 등)를 컨테이너 단위로 관리한다.
+또한 SSL 인증서는 Let’s Encrypt를 통해 자동 발급·갱신되도록 설정하여,
+HTTPS 기반의 안전한 통신이 가능하도록 구성하였다.
+
+library.kontrack.kr 도메인은 내부적으로 kontrack 메인 네트워크(kontrack-network) 및
+별도의 library 전용 네트워크(library-network) 와 연동되며,
+두 프로젝트(kontrack 및 library)가 독립적으로 동작하면서도 필요한 경우 상호 통신할 수 있도록 네트워크 브리지를 구성하였다.  
+
 - **서버**: library.kontrack.kr 도메인으로 서비스 중
 - **기술 스택**: Docker, MySQL, Node.js/Express, Nginx, HTML/CSS/JavaScript
 - **배포 환경**: 기존 kontrack.kr 서버의 Nginx 컨테이너와 네트워크 공유
@@ -16,54 +29,6 @@
 
 ## 0-2. Relational Schema
 ![assignment2_1_2022086244_김건_pages-to-jpg-0002](https://github.com/user-attachments/assets/3658b2c7-4a77-41d6-82bd-9d0936317aa0)
-
-### ERD Structure
-```
-users (사용자)
-  ├─ id (VARCHAR(50), PK)
-  ├─ name (VARCHAR(120))
-  ├─ password (VARCHAR(255))
-  ├─ role (ENUM: 'user', 'admin')
-  └─ created_at (TIMESTAMP)
-
-authors (저자)
-  ├─ id (INT, PK, AUTO_INCREMENT)
-  └─ name (VARCHAR(160), UNIQUE)
-
-categories (카테고리)
-  ├─ id (INT, PK, AUTO_INCREMENT)
-  └─ name (VARCHAR(80), UNIQUE)
-
-books (도서)
-  ├─ id (INT, PK, AUTO_INCREMENT)
-  ├─ title (VARCHAR(255))
-  ├─ published_year (INT)
-  └─ created_at (TIMESTAMP)
-
-book_authors (도서-저자 관계, Many-to-Many)
-  ├─ book_id (INT, FK → books.id)
-  └─ author_id (INT, FK → authors.id)
-  └─ PRIMARY KEY (book_id, author_id)
-
-book_categories (도서-카테고리 관계, Many-to-Many)
-  ├─ book_id (INT, FK → books.id)
-  └─ category_id (INT, FK → categories.id)
-  └─ PRIMARY KEY (book_id, category_id)
-
-book_copies (도서 사본)
-  ├─ id (INT, PK, AUTO_INCREMENT)
-  ├─ book_id (INT, FK → books.id)
-  ├─ status (ENUM: 'available', 'borrowed')
-  └─ created_at (TIMESTAMP)
-
-loans (대출 기록)
-  ├─ id (INT, PK, AUTO_INCREMENT)
-  ├─ user_id (VARCHAR(50), FK → users.id)
-  ├─ copy_id (INT, FK → book_copies.id)
-  ├─ checkout_at (TIMESTAMP)
-  ├─ due_at (TIMESTAMP)
-  └─ returned_at (TIMESTAMP, NULL)
-```
 
 ### Core Design Principles
 
