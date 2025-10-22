@@ -19,9 +19,9 @@
 - **배포 환경**: 기존 kontrack.kr 서버의 Nginx 컨테이너와 네트워크 공유
 - **SSL/HTTPS**: Let's Encrypt 인증서를 활용한 보안 통신
 
-## 0-2. 릴레이셔널 스키마
+## 0-2. Relational Schema
 
-### ERD 구조
+### ERD Structure
 ```
 users (사용자)
   ├─ id (VARCHAR(50), PK)
@@ -69,23 +69,23 @@ loans (대출 기록)
   └─ returned_at (TIMESTAMP, NULL)
 ```
 
-### 핵심 설계 원칙
+### Core Design Principles
 
-1. **정규화**
+1. **Normalization**
    - 도서와 저자는 Many-to-Many 관계 → `book_authors` 중간 테이블 사용
    - 도서와 카테고리도 Many-to-Many 관계 → `book_categories` 중간 테이블 사용
    - 한 권의 책(book)이 여러 개의 사본(book_copies)을 가질 수 있도록 분리
 
-2. **제약 조건**
+2. **Constraints**
    - `users.id`: PRIMARY KEY로 동시 가입 시 중복 방지
    - `authors.name`, `categories.name`: UNIQUE 제약으로 중복 저자/카테고리 방지
    - 모든 외래키는 `ON DELETE CASCADE`로 참조 무결성 유지
 
-3. **인덱스 최적화**
+3. **Index Optimization**
    - 검색 빈도가 높은 컬럼에 인덱스 추가 (title, name, checkout_at 등)
    - JOIN 성능 향상을 위한 외래키 인덱스
 
-### 더미 데이터
+### Dummy Data
 - **사용자**: user1~user10 (일반 사용자 10명), admin1~admin5 (관리자 5명)
 - **도서**: 64권 (전 카테고리 커버, 다양한 저자/출판연도)
 - **카테고리**: 소설, 판타지, SF, 역사, 자기계발, 경제/경영, 과학, 예술, 철학, 심리학
@@ -894,7 +894,115 @@ router.post('/return', async (req, res) => {
 - `loans.returned_at`와 `book_copies.status`를 동시에 업데이트
 - Transaction으로 두 테이블의 일관성 유지
 
-## 4-4. 통계 기능
+## 4-4. 추가 기능
+
+### 비밀번호 변경 (auth.js)
+```javascript
+router.post('/change-password', async (req, res) => {
+  const connection = await db.getConnection();
+  
+  try {
+    const { userId, currentPassword, newPassword } = req.body;
+    
+    if (!userId || !currentPassword || !newPassword) {
+      return res.status(400).json({ 
+        success: false, 
+        message: '모든 필드를 입력해주세요.' 
+      });
+    }
+    
+    // 새 비밀번호 길이 검증
+    if (newPassword.length < 4) {
+      return res.status(400).json({ 
+        success: false, 
+        message: '새 비밀번호는 최소 4자 이상이어야 합니다.' 
+      });
+    }
+    
+    await connection.beginTransaction();
+    
+    // 현재 비밀번호 확인
+    const [users] = await connection.execute(
+      'SELECT id FROM users WHERE id = ? AND password = ?',
+      [userId, currentPassword]
+    );
+    
+    if (users.length === 0) {
+      await connection.rollback();
+      return res.status(401).json({ 
+        success: false, 
+        message: '현재 비밀번호가 올바르지 않습니다.' 
+      });
+    }
+    
+    // 비밀번호 변경
+    await connection.execute(
+      'UPDATE users SET password = ? WHERE id = ?',
+      [newPassword, userId]
+    );
+    
+    await connection.commit();
+    
+    res.json({ 
+      success: true, 
+      message: '비밀번호가 변경되었습니다.' 
+    });
+    
+  } catch (error) {
+    await connection.rollback();
+    console.error('비밀번호 변경 오류:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: '비밀번호 변경 중 오류가 발생했습니다.' 
+    });
+  } finally {
+    connection.release();
+  }
+});
+```
+
+**핵심 로직**:
+1. **3단계 검증**: 현재 비밀번호, 새 비밀번호, 새 비밀번호 확인이 모두 일치해야 함
+2. **현재 비밀번호 확인**: 데이터베이스에서 직접 검증
+3. **Transaction**: 검증과 업데이트를 원자적으로 처리
+4. **Frontend 검증**:
+```javascript
+async function changePassword(event) {
+    event.preventDefault();
+    
+    const currentPassword = document.getElementById('currentPassword').value;
+    const newPassword = document.getElementById('newPassword').value;
+    const confirmPassword = document.getElementById('confirmPassword').value;
+    
+    // 새 비밀번호 확인
+    if (newPassword !== confirmPassword) {
+        alert('새 비밀번호가 일치하지 않습니다.');
+        return;
+    }
+    
+    // 현재 비밀번호와 같은지 확인
+    if (currentPassword === newPassword) {
+        alert('새 비밀번호는 현재 비밀번호와 달라야 합니다.');
+        return;
+    }
+    
+    const response = await apiCall('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+            userId: currentUser.id,
+            currentPassword: currentPassword,
+            newPassword: newPassword
+        })
+    });
+    
+    if (response.success) {
+        alert('비밀번호가 성공적으로 변경되었습니다.');
+        if (confirm('다시 로그인하시겠습니까?')) {
+            logout();
+        }
+    }
+}
+```
 
 ### 이달의 독서왕 (stats.js)
 ```javascript
