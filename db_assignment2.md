@@ -436,7 +436,7 @@ router.post('/register', async (req, res) => {
 **동시성 제어 메커니즘**:
 1. `id` 컬럼이 PRIMARY KEY → 데이터베이스 수준에서 중복 방지
 2. 두 사용자가 동시에 같은 ID로 가입 시도 → 한 명만 성공, 나머지는 `ER_DUP_ENTRY` 에러
-3. Transaction 사용으로 원자성 보장
+3. Transaction 사용으로 atomicity 보장
 
 ### 로그인 (auth.js)
 ```javascript
@@ -774,7 +774,7 @@ router.post('/checkout', async (req, res) => {
 **동시성 제어 및 일관성 보장**:
 1. **Transaction**: `BEGIN TRANSACTION` → 모든 검증 → `COMMIT` / `ROLLBACK`
 2. **순차적 검증**: 연체 → 대출 권수 → 사본 상태 → 중복 대출 순으로 확인
-3. **원자성**: 모든 작업이 성공하거나 모두 실패 (중간 상태 없음)
+3. **Atomicity**: 모든 작업이 성공하거나 모두 실패 (중간 상태 없음)
 4. **Connection Pool**: `getConnection()` / `release()`로 연결 관리
 
 ### 반납 처리 (loans.js)
@@ -925,7 +925,7 @@ router.post('/change-password', async (req, res) => {
 **핵심 로직**:
 1. **3단계 검증**: 현재 비밀번호, 새 비밀번호, 새 비밀번호 확인이 모두 일치해야 함
 2. **현재 비밀번호 확인**: 데이터베이스에서 직접 검증
-3. **Transaction**: 검증과 업데이트를 원자적으로 처리
+3. **Transaction**: 검증과 업데이트를 atomic하게 처리
 4. **Frontend 검증**:
 ```javascript
 async function changePassword(event) {
@@ -1151,7 +1151,7 @@ router.post('/books', async (req, res) => {
 
 **SQL 핵심 기법**:
 1. **INSERT IGNORE**: 중복 저자/카테고리는 무시하고 계속 진행
-2. **Transaction**: 도서, 저자, 카테고리, 사본 생성이 모두 성공해야 함
+2. **Transaction (Atomicity)**: 도서, 저자, 카테고리, 사본 생성이 모두 성공해야 함
 3. **lastInsertId**: 방금 생성한 도서 ID를 가져와 관계 테이블에 사용
 
 ---
@@ -1271,7 +1271,7 @@ router.post('/checkout', async (req, res) => {
       VALUES (?, ?, ?, ?)
     `, [userId, copyId, checkoutAt, dueAt]);
     
-    // 5. 사본 상태 업데이트 (원자적으로)
+    // 5. 사본 상태 업데이트 (atomic하게)
     await connection.execute(`
       UPDATE book_copies 
       SET status = 'borrowed' 
@@ -1291,8 +1291,8 @@ router.post('/checkout', async (req, res) => {
 
 **핵심 원리**:
 1. **Transaction Isolation**: 트랜잭션이 시작되면 다른 트랜잭션의 변경 사항이 보이지 않음
-2. **원자성**: 모든 작업(loans 생성 + book_copies 업데이트)이 함께 성공/실패
-3. **일관성**: `book_copies.status`와 `loans` 테이블이 항상 일치
+2. **Atomicity**: 모든 작업(loans 생성 + book_copies 업데이트)이 함께 성공/실패
+3. **Consistency**: `book_copies.status`와 `loans` 테이블이 항상 일치
 
 ## 6-3. 데이터 일관성 보장 (Data Consistency)
 
