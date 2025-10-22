@@ -106,6 +106,9 @@ networks:
 ## 2-1. 클라이언트 사이드 (Frontend)
 
 ### config.js - API 호출 헬퍼
+
+이 파일은 백엔드 API와의 통신을 추상화하고, 사용자 세션 관리를 담당하는 유틸리티 함수들을 제공한다.
+
 ```javascript
 const API_BASE_URL = '/api'; // Nginx가 /api를 백엔드로 프록시
 
@@ -131,21 +134,53 @@ async function apiCall(endpoint, options = {}) {
     return data;
 }
 ```
-- **핵심**: Nginx 리버스 프록시를 활용한 API 통신
-- `/api/books` → Nginx → `http://library-backend:3000/api/books`
-- CORS 문제 없이 동일 도메인에서 요청 가능
+
+**주요 기능**:
+1. **API Base URL 설정**: Nginx 리버스 프록시를 통해 `/api` 경로로 요청
+   - 프론트엔드: `https://library.kontrack.kr/api/books`
+   - Nginx가 `http://library-backend:3000/api/books`로 프록시
+   - Same-Origin Policy를 만족하여 CORS 문제 없이 통신
+
+2. **Fetch API Wrapper**: 
+   - `options` 객체로 HTTP 메서드, body, 헤더 등을 유연하게 전달
+   - 모든 요청에 `Content-Type: application/json` 헤더 자동 추가
+   - Spread Operator(`...`)를 사용하여 기본 헤더와 커스텀 헤더 병합
+
+3. **에러 처리**:
+   - HTTP 상태 코드가 200번대가 아니면 에러 throw
+   - 백엔드의 에러 메시지를 프론트엔드로 전달
+   - `try-catch` 블록에서 일관된 에러 핸들링 가능
+
+4. **사용 예시**:
+```javascript
+// GET 요청
+const books = await apiCall('/books');
+
+// POST 요청
+const result = await apiCall('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ id: 'user1', password: 'user1234' })
+});
+```
 
 ### main.js - 메인 로직
 
+`main.js`는 SPA(Single Page Application) 방식으로 동작하는 메인 페이지의 모든 클라이언트 로직을 담당한다. 페이지 전환, API 호출, DOM 조작, 이벤트 처리 등을 수행한다.
+
 #### 1. 도서 검색 (다중 검색 타입)
+
+사용자가 입력한 검색어와 선택한 옵션(검색 타입, 정렬 기준, 카테고리 필터)을 조합하여 백엔드 API에 쿼리를 전송하고, 결과를 테이블 형태로 렌더링한다.
+
 ```javascript
 async function searchBooks() {
     try {
+        // 1. DOM에서 사용자 입력값 추출
         const searchTerm = document.getElementById('searchInput')?.value || '';
         const searchType = document.getElementById('searchType')?.value || 'title';
         const sortBy = document.getElementById('sortBy')?.value || 'title';
         const filterCategory = document.getElementById('filterCategory')?.value || '';
         
+        // 2. URLSearchParams를 사용하여 쿼리 스트링 생성
         const params = new URLSearchParams({
             search: searchTerm,
             searchType: searchType,  // title, author, category
@@ -153,15 +188,16 @@ async function searchBooks() {
             sortOrder: 'ASC'
         });
         
-        // 카테고리 필터 추가
+        // 3. 카테고리 필터가 설정되어 있으면 추가
         if (filterCategory && filterCategory !== 'all') {
             params.append('categoryId', filterCategory);
         }
         
+        // 4. API 호출 및 결과 렌더링
         const response = await apiCall(`/books?${params}`);
         if (response.success) {
-            allBooks = response.books;
-            renderBooksTable(allBooks);
+            allBooks = response.books;  // 전역 변수에 저장 (추가 필터링 용도)
+            renderBooksTable(allBooks);  // DOM 업데이트
         }
     } catch (error) {
         console.error('도서 검색 오류:', error);
@@ -169,76 +205,152 @@ async function searchBooks() {
     }
 }
 ```
-- **검색 타입**: 제목, 저자, 카테고리 중 선택 가능
-- **정렬**: 제목, 저자, 카테고리, 출판연도
-- **필터**: 특정 카테고리로 필터링
+
+**주요 로직**:
+1. **Optional Chaining(`?.`)**: `getElementById`가 `null`을 반환해도 에러 없이 처리
+2. **Nullish Coalescing(`||`)**: 값이 없으면 기본값 사용
+3. **URLSearchParams**: URL 쿼리 스트링을 안전하게 생성 (자동 인코딩)
+4. **조건부 파라미터 추가**: 카테고리가 선택된 경우에만 `categoryId` 추가
+5. **전역 상태 관리**: `allBooks` 변수에 결과를 저장하여 클라이언트 사이드 필터링 가능
+6. **에러 처리**: `try-catch`로 네트워크 오류나 API 오류를 사용자에게 알림
+
+**API 요청 예시**:
+```
+GET /api/books?search=해리포터&searchType=title&sortBy=title&sortOrder=ASC&categoryId=2
+```
 
 #### 2. 도서 대출
+
+도서 대출은 2단계로 이루어진다: (1) 대출 가능한 사본 조회, (2) 대출 요청. 이 과정에서 낙관적 UI 업데이트를 통해 사용자 경험을 향상시킨다.
+
 ```javascript
 async function borrowBook(bookId) {
     try {
-        // 대출 가능한 사본 찾기
+        // 1. 해당 도서의 모든 사본 조회
         const copiesResponse = await apiCall(`/books/${bookId}/copies`);
         if (!copiesResponse.success || copiesResponse.copies.length === 0) {
             alert('대출 가능한 사본이 없습니다.');
             return;
         }
         
+        // 2. 대출 가능한(available) 사본 찾기
         const availableCopy = copiesResponse.copies.find(c => c.status === 'available');
         if (!availableCopy) {
             alert('현재 대출 가능한 사본이 없습니다.');
             return;
         }
         
-        // 대출 요청
+        // 3. 대출 요청 (POST)
         const response = await apiCall('/loans/checkout', {
             method: 'POST',
             body: JSON.stringify({
-                userId: currentUser.id,
-                copyId: availableCopy.id
+                userId: currentUser.id,    // 전역 변수에서 가져옴
+                copyId: availableCopy.id   // 선택한 사본 ID
             })
         });
         
+        // 4. 성공 시 즉시 내 대출 페이지로 이동 (낙관적 UI 업데이트)
         if (response.success) {
             alert('대출이 완료되었습니다.');
-            navigateToPage('mybooks'); // 즉시 내 대출 페이지로 이동
+            navigateToPage('mybooks'); // SPA 라우팅으로 페이지 전환
         }
     } catch (error) {
+        // 백엔드에서 전달한 에러 메시지 표시 (예: "최대 3권까지만 대출 가능합니다.")
         alert(error.message || '대출에 실패했습니다.');
     }
 }
 ```
-- **즉시 반영**: 대출 성공 시 내 대출 페이지로 이동하여 즉시 확인 가능
+
+**주요 로직**:
+1. **2단계 API 호출**:
+   - 1단계: GET `/books/${bookId}/copies` - 모든 사본 조회
+   - 2단계: POST `/loans/checkout` - 대출 요청
+   - 두 단계로 나눈 이유: 클라이언트에서 대출 가능 여부를 미리 확인하여 불필요한 요청 방지
+
+2. **Array.find()**: 배열에서 조건을 만족하는 첫 번째 요소 반환
+   ```javascript
+   const availableCopy = copies.find(c => c.status === 'available');
+   // copies = [{ id: 1, status: 'borrowed' }, { id: 2, status: 'available' }]
+   // availableCopy = { id: 2, status: 'available' }
+   ```
+
+3. **Early Return**: 조건을 만족하지 않으면 즉시 함수 종료
+   - 깊은 중첩을 피하고 코드 가독성 향상
+
+4. **낙관적 UI 업데이트**: 대출 성공 시 즉시 내 대출 페이지로 이동
+   - 페이지 전환 시 `loadMyLoans()` 자동 호출로 최신 데이터 로드
+   - 사용자가 추가 액션 없이 결과 확인 가능
+
+5. **전역 상태 사용**: `currentUser` 전역 변수에서 로그인한 사용자 정보 참조
 
 ## 2-2. 서버 사이드 (Backend)
 
 ### server.js - Express 서버 설정
+
+Node.js의 Express 프레임워크를 사용하여 RESTful API 서버를 구성한다. 미들웨어 체인으로 요청을 처리하며, 라우터를 모듈화하여 관심사를 분리한다.
+
 ```javascript
 const express = require('express');
 const app = express();
 
-// UTF-8 인코딩 강제 (한글 깨짐 방지)
+// 1. Body Parser 미들웨어 (JSON 및 URL-encoded 데이터 파싱)
 app.use(express.json({ charset: 'utf-8' }));
 app.use(express.urlencoded({ extended: true, charset: 'utf-8' }));
 
+// 2. 전역 미들웨어 (모든 응답에 UTF-8 헤더 강제 적용)
 app.use((req, res, next) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  next();
+  next();  // 다음 미들웨어로 제어 전달
 });
 
-// API 라우트
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/books', require('./routes/books'));
-app.use('/api/loans', require('./routes/loans'));
-app.use('/api/stats', require('./routes/stats'));
-app.use('/api/admin', require('./routes/admin'));
+// 3. 라우터 등록 (모듈화된 API 엔드포인트)
+app.use('/api/auth', require('./routes/auth'));       // 인증 관련
+app.use('/api/books', require('./routes/books'));     // 도서 관련
+app.use('/api/loans', require('./routes/loans'));     // 대출/반납
+app.use('/api/stats', require('./routes/stats'));     // 통계
+app.use('/api/admin', require('./routes/admin'));     // 관리자
 
+// 4. 서버 시작
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
 ```
-- **charset=utf-8**: 한글 인코딩 문제 해결의 핵심
+
+**주요 개념**:
+
+1. **미들웨어 체인**: Express는 요청을 여러 미들웨어를 거쳐 처리
+   ```
+   요청 → body parser → charset 설정 → 라우터 → 응답
+   ```
+
+2. **Body Parser**:
+   - `express.json()`: `Content-Type: application/json` 요청의 body를 파싱하여 `req.body`에 저장
+   - `express.urlencoded()`: HTML 폼 데이터를 파싱 (extended: true는 중첩 객체 허용)
+   - `charset: 'utf-8'`: 한글 등 유니코드 문자 처리
+
+3. **전역 미들웨어**:
+   - 모든 응답에 `Content-Type: application/json; charset=utf-8` 헤더 추가
+   - 한글 깨짐 문제 해결의 핵심
+   - `next()` 호출로 다음 미들웨어로 제어 전달
+
+4. **라우터 모듈화**:
+   - 각 도메인별로 파일 분리 (`routes/auth.js`, `routes/books.js` 등)
+   - 유지보수성 향상 및 코드 재사용성 증가
+   - 예: `/api/auth/login` 요청 → `routes/auth.js`의 `/login` 핸들러 실행
+
+5. **환경 변수**: `process.env.PORT`로 포트를 동적으로 설정
+   - 개발: 3000번 포트
+   - 프로덕션: Docker 환경 변수로 설정 가능
+
+**요청 흐름 예시**:
+```
+POST /api/auth/login
+└→ express.json() → body 파싱 (req.body = { id: 'user1', password: 'user1234' })
+   └→ charset 미들웨어 → res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      └→ auth 라우터 → /login 핸들러 실행
+         └→ 응답: { success: true, user: {...} }
+```
 
 ---
 
@@ -478,24 +590,25 @@ router.post('/login', async (req, res) => {
 });
 ```
 
-**보안 고려사항**:
-- **Prepared Statement** 사용으로 SQL Injection 방지
-- 실제 프로덕션에서는 bcrypt 등으로 비밀번호 해싱 필요 (과제에서는 평문 저장)
-
 ## 4-2. 도서 검색 및 조회
 
 ### 도서 목록 조회 (books.js)
+
+도서 목록 API는 복잡한 JOIN과 집계 함수를 사용하여 도서, 저자, 카테고리, 사본 정보를 한 번의 쿼리로 조회한다. 또한 동적 쿼리 생성을 통해 다양한 검색 및 필터 조건을 지원한다.
+
 ```javascript
 router.get('/', async (req, res) => {
   try {
+    // 1. 쿼리 파라미터 추출 (기본값 설정)
     const { 
-      search = '', 
-      searchType = 'title', // title, author, category
-      sortBy = 'title',
-      sortOrder = 'ASC',
-      categoryId = ''
+      search = '',                // 검색어
+      searchType = 'title',       // 검색 타입: title, author, category
+      sortBy = 'title',           // 정렬 기준
+      sortOrder = 'ASC',          // 정렬 순서: ASC, DESC
+      categoryId = ''             // 카테고리 필터
     } = req.query;
     
+    // 2. 기본 SELECT 쿼리 (모든 도서와 관련 정보 조회)
     let query = `
       SELECT DISTINCT
         b.id,
@@ -513,14 +626,15 @@ router.get('/', async (req, res) => {
       LEFT JOIN book_copies bc ON b.id = bc.book_id
     `;
     
-    const params = [];
-    const conditions = [];
+    // 3. 동적 WHERE 절 생성을 위한 배열
+    const params = [];        // Prepared Statement 파라미터
+    const conditions = [];    // WHERE 조건들
     
-    // 검색 조건
+    // 4. 검색 조건 추가 (검색어가 있는 경우만)
     if (search) {
       if (searchType === 'title') {
         conditions.push('b.title LIKE ?');
-        params.push(`%${search}%`);
+        params.push(`%${search}%`);  // 부분 일치 검색 (LIKE %검색어%)
       } else if (searchType === 'author') {
         conditions.push('a.name LIKE ?');
         params.push(`%${search}%`);
@@ -530,36 +644,40 @@ router.get('/', async (req, res) => {
       }
     }
     
-    // 카테고리 필터
+    // 5. 카테고리 필터 추가 (선택된 경우만)
     if (categoryId) {
       conditions.push('bcat.category_id = ?');
       params.push(categoryId);
     }
     
+    // 6. WHERE 절 결합 (조건이 있는 경우만)
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
     
+    // 7. GROUP BY로 중복 제거 (JOIN으로 인한 row 증가 처리)
     query += ' GROUP BY b.id, b.title, b.published_year';
     
-    // 정렬
+    // 8. 정렬 조건 추가
     if (sortBy === 'title') {
       query += ` ORDER BY b.title ${sortOrder}`;
     } else if (sortBy === 'published_year') {
       query += ` ORDER BY b.published_year ${sortOrder}`;
     } else if (sortBy === 'author') {
-      query += ` ORDER BY authors ${sortOrder}`;
+      query += ` ORDER BY authors ${sortOrder}`;  // GROUP_CONCAT 결과로 정렬
     } else if (sortBy === 'category') {
       query += ` ORDER BY categories ${sortOrder}`;
     }
     
+    // 9. 쿼리 실행
     const [books] = await db.execute(query, params);
     
+    // 10. 응답 데이터 가공 (대출 가능 여부 추가)
     res.json({ 
       success: true, 
       books: books.map(book => ({
         ...book,
-        canBorrow: book.available_copies > 0
+        canBorrow: book.available_copies > 0  // available_copies > 0이면 대출 가능
       }))
     });
     
@@ -572,6 +690,63 @@ router.get('/', async (req, res) => {
   }
 });
 ```
+
+**주요 로직 상세 설명**:
+
+1. **구조 분해 할당 + 기본값**:
+   ```javascript
+   const { search = '', searchType = 'title' } = req.query;
+   ```
+   - `req.query`는 URL 쿼리 스트링 파라미터 (예: `?search=해리포터&searchType=title`)
+   - 값이 없으면 기본값 사용 (예: `search`가 없으면 빈 문자열)
+
+2. **GROUP_CONCAT 집계 함수**:
+   ```sql
+   GROUP_CONCAT(DISTINCT a.name ORDER BY a.name SEPARATOR ', ') as authors
+   ```
+   - 여러 저자를 쉼표로 구분된 하나의 문자열로 결합
+   - 예: `"김영하, 박완서, 이문열"`
+   - `DISTINCT`로 중복 제거, `ORDER BY`로 알파벳 순 정렬
+
+3. **COUNT with CASE WHEN**:
+   ```sql
+   COUNT(DISTINCT CASE WHEN bc.status = 'available' THEN bc.id END) as available_copies
+   ```
+   - `status`가 `'available'`인 사본만 카운트
+   - `DISTINCT`로 중복 카운트 방지
+
+4. **LEFT JOIN 사용 이유**:
+   - `INNER JOIN` 사용 시: 저자/카테고리가 없는 도서는 결과에서 제외됨
+   - `LEFT JOIN` 사용 시: 저자/카테고리가 없어도 도서는 조회됨 (NULL로 표시)
+
+5. **동적 쿼리 생성 패턴**:
+   ```javascript
+   const conditions = [];
+   const params = [];
+   if (search) {
+     conditions.push('b.title LIKE ?');
+     params.push(`%${search}%`);
+   }
+   query += ' WHERE ' + conditions.join(' AND ');
+   ```
+   - 조건에 따라 WHERE 절을 동적으로 생성
+   - SQL Injection 방지를 위해 Prepared Statement 사용
+   - `conditions` 배열을 `AND`로 결합하여 복잡한 쿼리 구성
+
+6. **GROUP BY 필요성**:
+   - 여러 테이블을 JOIN하면 1개 도서가 N개 row로 증가 (Cartesian Product)
+   - 예: 도서 1개 + 저자 2명 + 카테고리 3개 = 6개 row
+   - `GROUP BY`로 도서 ID별로 그룹화하여 1개 row로 축약
+
+7. **Spread Operator + 추가 필드**:
+   ```javascript
+   books.map(book => ({
+     ...book,                         // 기존 필드 복사
+     canBorrow: book.available_copies > 0  // 새 필드 추가
+   }))
+   ```
+   - 각 도서 객체에 `canBorrow` 필드 추가
+   - 프론트엔드에서 대출 버튼 활성화/비활성화에 사용
 
 **SQL 핵심 기법**:
 1. **GROUP_CONCAT**: 여러 저자/카테고리를 하나의 문자열로 결합
@@ -648,38 +823,44 @@ router.get('/charts/popular', async (req, res) => {
 ## 4-3. 도서 대출/반납
 
 ### 대출 처리 (loans.js)
+
+대출 처리는 도서관 시스템의 가장 핵심적인 비즈니스 로직으로, 여러 단계의 검증과 Transaction을 통해 데이터 일관성을 보장한다. Connection Pool에서 연결을 가져와 Transaction을 시작하고, 모든 검증을 통과한 후에만 대출을 실행한다.
+
 ```javascript
 router.post('/checkout', async (req, res) => {
+  // 1. Connection Pool에서 개별 연결 획득 (Transaction 사용을 위해 필요)
   const connection = await db.getConnection();
   
   try {
     const { userId, copyId } = req.body;
     
+    // 2. Transaction 시작 (모든 작업이 atomic하게 실행되도록 보장)
     await connection.beginTransaction();
     
-    // 1. 연체 상태 확인
+    // ===== 검증 단계 1: 연체 상태 확인 =====
     const [overdueLoans] = await connection.execute(`
       SELECT id 
       FROM loans 
       WHERE user_id = ? 
-        AND returned_at IS NULL 
-        AND DATEDIFF(NOW(), due_at) > 0
-      LIMIT 1
+        AND returned_at IS NULL          -- 반납하지 않은 대출
+        AND DATEDIFF(NOW(), due_at) > 0  -- 반납 기한이 지남 (연체)
+      LIMIT 1                            -- 하나라도 있으면 됨
     `, [userId]);
     
     if (overdueLoans.length > 0) {
-      await connection.rollback();
+      await connection.rollback();  // Transaction 취소
       return res.status(403).json({ 
         success: false, 
         message: '연체 중인 도서가 있어 대출할 수 없습니다.' 
       });
     }
     
-    // 2. 현재 대출 중인 도서 수 확인 (최대 3권)
+    // ===== 검증 단계 2: 최대 대출 권수 확인 (최대 3권) =====
     const [currentLoans] = await connection.execute(`
       SELECT COUNT(*) as count 
       FROM loans 
-      WHERE user_id = ? AND returned_at IS NULL
+      WHERE user_id = ? 
+        AND returned_at IS NULL  -- 현재 대출 중인 도서만 카운트
     `, [userId]);
     
     if (currentLoans[0].count >= 3) {
@@ -690,13 +871,14 @@ router.post('/checkout', async (req, res) => {
       });
     }
     
-    // 3. 사본 상태 확인
+    // ===== 검증 단계 3: 사본 상태 확인 =====
     const [copies] = await connection.execute(`
       SELECT bc.id, bc.book_id, bc.status 
       FROM book_copies bc 
       WHERE bc.id = ?
     `, [copyId]);
     
+    // 사본이 존재하지 않는 경우
     if (copies.length === 0) {
       await connection.rollback();
       return res.status(404).json({ 
@@ -705,6 +887,7 @@ router.post('/checkout', async (req, res) => {
       });
     }
     
+    // 사본이 이미 대출 중인 경우 (status가 'borrowed')
     if (copies[0].status !== 'available') {
       await connection.rollback();
       return res.status(403).json({ 
@@ -713,14 +896,14 @@ router.post('/checkout', async (req, res) => {
       });
     }
     
-    // 4. 동일한 책을 이미 대출 중인지 확인
+    // ===== 검증 단계 4: 중복 대출 방지 (같은 책의 다른 사본 대출 불가) =====
     const [sameBookLoans] = await connection.execute(`
       SELECT l.id 
       FROM loans l
       JOIN book_copies bc ON l.copy_id = bc.id
       WHERE l.user_id = ? 
-        AND bc.book_id = ? 
-        AND l.returned_at IS NULL
+        AND bc.book_id = ?         -- 같은 도서인지 확인
+        AND l.returned_at IS NULL  -- 반납하지 않은 대출
       LIMIT 1
     `, [userId, copies[0].book_id]);
     
@@ -732,33 +915,38 @@ router.post('/checkout', async (req, res) => {
       });
     }
     
-    // 5. 대출 처리
+    // ===== 대출 실행 =====
+    // 5-1. 대출 날짜 및 반납 기한 계산
     const checkoutAt = new Date();
     const dueAt = new Date(checkoutAt);
-    dueAt.setDate(dueAt.getDate() + 7); // 7일 후
+    dueAt.setDate(dueAt.getDate() + 7); // 대출일로부터 7일 후
     
+    // 5-2. loans 테이블에 새 대출 기록 삽입
     const [loanResult] = await connection.execute(`
       INSERT INTO loans (user_id, copy_id, checkout_at, due_at)
       VALUES (?, ?, ?, ?)
     `, [userId, copyId, checkoutAt, dueAt]);
     
-    // 6. 사본 상태 업데이트
+    // 5-3. 사본 상태를 'borrowed'로 업데이트 (atomic하게)
     await connection.execute(`
       UPDATE book_copies 
       SET status = 'borrowed' 
       WHERE id = ?
     `, [copyId]);
     
+    // 6. Transaction Commit (모든 작업이 성공적으로 완료됨)
     await connection.commit();
     
+    // 7. 성공 응답 (insertId: 새로 생성된 대출 기록의 ID)
     res.json({ 
       success: true, 
       message: '대출이 완료되었습니다.',
-      loanId: loanResult.insertId,
-      dueAt: dueAt
+      loanId: loanResult.insertId,  // MySQL AUTO_INCREMENT로 생성된 ID
+      dueAt: dueAt                  // 프론트엔드에서 반납 기한 표시에 사용
     });
     
   } catch (error) {
+    // 에러 발생 시 모든 변경 사항 롤백
     await connection.rollback();
     console.error('대출 오류:', error);
     res.status(500).json({ 
@@ -766,16 +954,77 @@ router.post('/checkout', async (req, res) => {
       message: '대출 중 오류가 발생했습니다.' 
     });
   } finally {
+    // 성공/실패 여부와 관계없이 Connection Pool에 연결 반환
     connection.release();
   }
 });
 ```
+
+**주요 로직 상세 설명**:
+
+1. **Connection Pool 사용**:
+   ```javascript
+   const connection = await db.getConnection();
+   ```
+   - `db.getConnection()`: 풀에서 사용 가능한 연결 하나를 가져옴
+   - Transaction을 사용하려면 개별 연결이 필요 (풀 공유 연결은 Transaction 불가)
+   - `finally` 블록에서 반드시 `release()`로 연결 반환 (메모리 누수 방지)
+
+2. **Transaction의 필요성**:
+   - 대출 기록 삽입 + 사본 상태 업데이트가 둘 다 성공해야 함
+   - 한 작업만 성공하면 데이터 불일치 발생
+   - 예: 대출 기록은 생성되었는데 사본은 여전히 'available' 상태
+
+3. **DATEDIFF 함수로 연체 계산**:
+   ```sql
+   DATEDIFF(NOW(), due_at) > 0
+   ```
+   - `NOW()`: 현재 날짜/시간
+   - `due_at`: 반납 기한
+   - `DATEDIFF(NOW(), due_at)`: 현재 날짜 - 반납 기한 (일 단위)
+   - `> 0`: 양수면 연체 (반납 기한이 지났음)
+
+4. **COUNT 쿼리 최적화**:
+   ```sql
+   SELECT COUNT(*) as count FROM loans WHERE user_id = ? AND returned_at IS NULL
+   ```
+   - 전체 row를 가져오지 않고 개수만 계산 (메모리 효율적)
+   - `returned_at IS NULL`: 반납하지 않은 대출만 (현재 대출 중인 도서)
+
+5. **Date 객체 조작**:
+   ```javascript
+   const checkoutAt = new Date();        // 현재 날짜/시간
+   const dueAt = new Date(checkoutAt);   // checkoutAt 복사
+   dueAt.setDate(dueAt.getDate() + 7);   // 7일 후
+   ```
+   - JavaScript의 `Date` 객체는 mutable (원본 변경됨)
+   - 새 `Date` 객체를 생성하여 복사본 만들기
+   - `setDate()`: 날짜 설정 (자동으로 월/연도 조정)
+
+6. **insertId 활용**:
+   ```javascript
+   loanId: loanResult.insertId
+   ```
+   - MySQL의 `AUTO_INCREMENT` 컬럼에 생성된 값
+   - 프론트엔드에서 반납 시 이 ID를 사용
+
+7. **finally 블록의 중요성**:
+   ```javascript
+   finally {
+     connection.release();  // 반드시 실행됨
+   }
+   ```
+   - `try` 블록이 성공하든 실패하든 항상 실행
+   - 연결을 반환하지 않으면 Connection Pool 고갈 → 서버 멈춤
 
 **동시성 제어 및 일관성 보장**:
 1. **Transaction**: `BEGIN TRANSACTION` → 모든 검증 → `COMMIT` / `ROLLBACK`
 2. **순차적 검증**: 연체 → 대출 권수 → 사본 상태 → 중복 대출 순으로 확인
 3. **Atomicity**: 모든 작업이 성공하거나 모두 실패 (중간 상태 없음)
 4. **Connection Pool**: `getConnection()` / `release()`로 연결 관리
+5. **Isolation Level**: MySQL 기본값인 REPEATABLE READ 사용
+   - Transaction 내에서 다른 Transaction의 변경 사항이 보이지 않음
+   - 동시에 같은 사본을 대출하려는 시도를 효과적으로 차단
 
 ### 반납 처리 (loans.js)
 ```javascript
