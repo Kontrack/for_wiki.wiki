@@ -14,7 +14,7 @@
 # 0. System Overview
 
 ## 0-1. 기존 환경
-집에서 개인 워크스테이션을 운용용 중이며, kontrack.kr이라는 도메인을 보유하고 있다.
+집에서 개인 워크스테이션을 운용 중이며, kontrack.kr이라는 도메인을 보유하고 있다.
 이를 활용하여 기존 도메인에 library.kontrack.kr라는 DNS 레코드를 새롭게 할당하고,
 해당 레코드를 도서관 관리 시스템 전용 서버 컨테이너 환경과 연결하였다.
 
@@ -279,7 +279,7 @@ async function borrowBook(bookId) {
    // availableCopy = { id: 2, status: 'available' }
    ```
 
-3. **Early Return**: 조건을 만족하지 않으면 즉시 함수 종료
+3. **조기 반환(Early Return)**: 조건을 만족하지 않으면 즉시 함수 종료
    - 깊은 중첩을 피하고 코드 가독성 향상
 
 4. **낙관적 UI 업데이트**: 대출 성공 시 즉시 내 대출 페이지로 이동
@@ -594,6 +594,10 @@ router.post('/login', async (req, res) => {
   }
 });
 ```
+
+**보안 고려사항**:
+- **Prepared Statement** 사용으로 SQL Injection 방지
+- 실제 프로덕션에서는 bcrypt 등으로 비밀번호 해싱 필요 (과제에서는 평문 저장)
 
 ## 4-2. 도서 검색 및 조회
 
@@ -1219,7 +1223,8 @@ async function changePassword(event) {
 }
 ```
 
-### 2. 이달의 독서왕 (stats.js)
+### 2. 이달의 독서왕 (stats.js) : 메인페이지 -> 인기도서탭 하단
+<img width="2880" height="1526" alt="image" src="https://github.com/user-attachments/assets/f9a51f01-ff26-4b8f-a92f-84004f9ec889" />
 
 현재 월에 가장 많은 도서를 대출한 상위 3명의 사용자를 조회하는 기능이다. 메인 페이지에서 대출 장려를 위한 게임화 요소로 활용된다.
 ```javascript
