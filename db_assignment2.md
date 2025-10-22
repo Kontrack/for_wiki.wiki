@@ -1114,7 +1114,7 @@ router.post('/return', async (req, res) => {
 프로젝트의 기본 요구사항 외에 사용자 경험 향상을 위해 추가로 구현한 기능들이다.
 
 ### 1. 비밀번호 변경 (auth.js)
-
+*경로: 메인페이지 -> 설정탭  
 로그인 후 사용자가 자신의 비밀번호를 변경할 수 있는 기능이다. 현재 비밀번호를 확인한 후 새 비밀번호로 업데이트하며, 프론트엔드에서 새 비밀번호와 새 비밀번호 확인이 일치하는지 검증한다.
 ```javascript
 router.post('/change-password', async (req, res) => {
@@ -1224,7 +1224,7 @@ async function changePassword(event) {
 ```
 
 ### 2. 이달의 독서왕 (stats.js)  
-*경로: 메인페이지 -> 인기도서탭 하단
+*경로: 메인페이지 -> 인기도서탭 하단  
 <img width="2880" height="1526" alt="image" src="https://github.com/user-attachments/assets/6a5a63fc-b304-46bd-837f-d1157a008fd0" />
 
 현재 월에 가장 많은 도서를 대출한 상위 3명의 사용자를 조회하는 기능이다. 메인 페이지에서 대출 장려를 위한 게임화 요소로 활용된다.
@@ -1313,7 +1313,8 @@ router.get('/hot-author', async (req, res) => {
 - **다중 JOIN**: authors → book_authors → book_copies → loans
 - **COUNT(DISTINCT l.id)**: 저자의 모든 책에 대한 총 대출 수
 
-## 4-5. 관리자 기능
+## 4-5. 관리자 기능  
+<img width="2880" height="1528" alt="image" src="https://github.com/user-attachments/assets/0efef274-d2d0-4c92-b4d7-6999ee3975c6" />
 
 ### 도서 추가 (admin.js)
 ```javascript
