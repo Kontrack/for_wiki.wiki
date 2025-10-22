@@ -15,6 +15,7 @@
 - **SSL/HTTPS**: Let's Encrypt 인증서를 활용한 보안 통신
 
 ## 0-2. Relational Schema
+![assignment2_1_2022086244_김건_pages-to-jpg-0002](https://github.com/user-attachments/assets/3658b2c7-4a77-41d6-82bd-9d0936317aa0)
 
 ### ERD Structure
 ```
