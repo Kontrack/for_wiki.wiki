@@ -20,12 +20,7 @@ HTTPS 기반의 안전한 통신이 가능하도록 구성하였다.
 
 library.kontrack.kr 도메인은 내부적으로 kontrack 메인 네트워크(kontrack-network) 및
 별도의 library 전용 네트워크(library-network) 와 연동되며,
-두 프로젝트(kontrack 및 library)가 독립적으로 동작하면서도 필요한 경우 상호 통신할 수 있도록 network bridge를 구성하였다.  
-
-- **서버**: library.kontrack.kr 도메인으로 서비스 중
-- **기술 스택**: Docker, MySQL, Node.js/Express, Nginx, HTML/CSS/JavaScript
-- **배포 환경**: 기존 kontrack.kr 서버의 Nginx 컨테이너와 네트워크 공유
-- **SSL/HTTPS**: Let's Encrypt 인증서를 활용한 보안 통신
+두 프로젝트(kontrack 및 library)가 독립적으로 동작하면서도 필요한 경우 상호 통신할 수 있도록 network bridge를 구성하였다.
 
 ## 0-2. Relational Schema
 ![assignment2_1_2022086244_김건_pages-to-jpg-0002](https://github.com/user-attachments/assets/3658b2c7-4a77-41d6-82bd-9d0936317aa0)
@@ -44,7 +39,7 @@ library.kontrack.kr 도메인은 내부적으로 kontrack 메인 네트워크(ko
 
 3. **Index Optimization**
    - 검색 빈도가 높은 컬럼에 인덱스 추가 (title, name, checkout_at 등)
-   - JOIN 성능 향상을 위한 외래키 인덱스
+   - JOIN 성능 향상을 위한 foreign key index
 
 ### Dummy Data
 - **사용자**: user1~user10 (일반 사용자 10명), admin1~admin5 (관리자 5명)
