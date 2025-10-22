@@ -853,7 +853,11 @@ router.post('/return', async (req, res) => {
 
 ## 4-4. 추가 기능
 
-### 비밀번호 변경 (auth.js)
+프로젝트의 기본 요구사항 외에 사용자 경험 향상을 위해 추가로 구현한 기능들이다.
+
+### 1. 비밀번호 변경 (auth.js)
+
+로그인 후 사용자가 자신의 비밀번호를 변경할 수 있는 기능이다. 현재 비밀번호를 확인한 후 새 비밀번호로 업데이트하며, 프론트엔드에서 새 비밀번호와 새 비밀번호 확인이 일치하는지 검증한다.
 ```javascript
 router.post('/change-password', async (req, res) => {
   const connection = await db.getConnection();
@@ -961,7 +965,9 @@ async function changePassword(event) {
 }
 ```
 
-### 이달의 독서왕 (stats.js)
+### 2. 이달의 독서왕 (stats.js)
+
+현재 월에 가장 많은 도서를 대출한 상위 3명의 사용자를 조회하는 기능이다. 메인 페이지에서 대출 장려를 위한 게임화 요소로 활용된다.
 ```javascript
 router.get('/top-readers', async (req, res) => {
   try {
@@ -999,7 +1005,9 @@ router.get('/top-readers', async (req, res) => {
 - **GROUP BY + COUNT**: 사용자별 대출 수 집계
 - **ORDER BY + LIMIT**: 상위 3명만 조회
 
-### 이달의 핫한 저자 (stats.js)
+### 3. 이달의 핫한 저자 (stats.js)
+
+현재 월에 가장 많이 대출된 저자(해당 저자의 모든 책을 포함)를 조회하는 기능이다. 인기 있는 저자를 파악하여 도서 큐레이션에 활용할 수 있다.
 ```javascript
 router.get('/hot-author', async (req, res) => {
   try {
@@ -1148,19 +1156,21 @@ router.post('/books', async (req, res) => {
 
 ---
 
-# 5. 추가 구현 기능
+# 5. 사용자 경험 개선 기능
+
+프로젝트의 기본 요구사항을 충족한 후 사용자 편의성 향상을 위해 추가로 구현한 기능들이다.
 
 ## 5-1. 검색 타입 선택
 - **기능**: 제목/저자/카테고리 중 선택하여 검색
 - **UI**: 드롭다운 메뉴로 검색 타입 선택
 - **구현**: `searchType` 파라미터를 백엔드로 전달하여 동적 WHERE 절 생성
 
-## 5-2. 카테고리 필터
+## 5-2. 카테고리 필터링
 - **기능**: 특정 카테고리에 속한 도서만 필터링
 - **UI**: 카테고리 드롭다운 메뉴
 - **구현**: `categoryId` 파라미터로 `book_categories` 테이블 조인
 
-## 5-3. 대출 즉시 반영
+## 5-3. 대출 후 즉시 반영
 - **문제**: 대출 후 페이지를 새로고침해야 내 대출 목록에 표시됨
 - **해결**: 대출 성공 시 `navigateToPage('mybooks')`로 즉시 내 대출 페이지로 이동
 
@@ -1174,9 +1184,11 @@ router.post('/books', async (req, res) => {
 
 ---
 
-# 6. 레이스 컨디션 및 일관성 제어
+# 6. Concurrency Control 및 Data Consistency
 
-## 6-1. 동시 회원가입 방지
+데이터베이스의 동시성 제어와 데이터 일관성을 보장하기 위해 구현한 메커니즘들이다. Race Condition 방지와 Transaction 관리를 통해 안전한 데이터 처리를 구현하였다.
+
+## 6-1. 동시 회원가입 방지 (Duplicate Registration Prevention)
 
 ### 문제 상황
 두 사용자가 동시에 동일한 ID로 회원가입 시도 시, 검증 로직만으로는 둘 다 통과할 수 있음:
@@ -1217,7 +1229,7 @@ if (error.code === 'ER_DUP_ENTRY') {
 - 먼저 도착한 트랜잭션만 성공, 나머지는 `ER_DUP_ENTRY` 에러 발생
 - Application Level이 아닌 **Database Level**에서 제어 → 안전성 보장
 
-## 6-2. 도서 대출 시 경쟁 상태 방지
+## 6-2. 도서 대출 시 경쟁 상태 방지 (Race Condition in Book Checkout)
 
 ### 문제 상황
 여러 사용자가 동시에 마지막 남은 사본을 대출 시도:
@@ -1282,7 +1294,7 @@ router.post('/checkout', async (req, res) => {
 2. **원자성**: 모든 작업(loans 생성 + book_copies 업데이트)이 함께 성공/실패
 3. **일관성**: `book_copies.status`와 `loans` 테이블이 항상 일치
 
-## 6-3. 데이터 일관성 보장
+## 6-3. 데이터 일관성 보장 (Data Consistency)
 
 ### 문제 상황
 `book_copies.status`와 `loans.returned_at`가 불일치:
@@ -1318,7 +1330,7 @@ HAVING (bc.status = 'borrowed' AND active_loans = 0)
     OR (bc.status = 'available' AND active_loans > 0);
 ```
 
-## 6-4. Connection Pool 관리
+## 6-4. Connection Pool 관리 (Connection Pool Management)
 
 ### 문제 상황
 Connection을 release하지 않으면 pool이 고갈되어 서버가 멈춤
