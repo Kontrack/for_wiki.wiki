@@ -534,8 +534,9 @@ q
 ### Test Configuration
 - **Total records:** 20,000개 삽입 (key: 1~20000, value: random string)
 - **Deletions:** 랜덤 key 4,500개 삭제
+- **Tree size:** total_count = 20,000 (valid 15,500 + deleted 4,500)
 - **Tree height:** h = 3 (20,000 ≤ 1,922,031)
-- **Threshold:** valid_count / h = 20,000 / 3 ≈ 6,667
+- **Threshold:** total_count / h = 20,000 / 3 ≈ 6,667
 - **Strategy:** deleted_count (4,500) < threshold (6,667) → **Regular Deletion Mode**
 
 ### Execution Result
@@ -575,8 +576,9 @@ kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
 ### Test Configuration
 - **Total records:** 20,000개 삽입
 - **Deletions:** 랜덤 key 10,000개 삭제
-- **Tree height:** h = 3
-- **Threshold:** 20,000 / 3 ≈ 6,667
+- **Tree size:** total_count = 20,000 (valid 10,000 + deleted 10,000)
+- **Tree height:** h = 3 (20,000 ≤ 1,922,031)
+- **Threshold:** total_count / h = 20,000 / 3 ≈ 6,667
 - **Strategy:** deleted_count (10,000) ≥ threshold (6,667) → **Bulk Rebuild Mode**
 
 ### Execution Result
@@ -616,8 +618,9 @@ kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
 ### Test Configuration
 - **Total records:** 20,000개 삽입
 - **Deletions:** 랜덤 key 10개 삭제
-- **Tree height:** h = 3
-- **Threshold:** 20,000 / 3 ≈ 6,667
+- **Tree size:** total_count = 20,000 (valid 19,990 + deleted 10)
+- **Tree height:** h = 3 (20,000 ≤ 1,922,031)
+- **Threshold:** total_count / h = 20,000 / 3 ≈ 6,667
 - **Strategy:** deleted_count (10) < threshold (6,667) → **Regular Deletion Mode**
 - **예상:** 매우 짧은 시간 (10번의 deletion만 수행)
 
@@ -673,6 +676,15 @@ kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
 
 ## 1. Tree Height 기반 Threshold 설정의 근거
 
+### 변수 정의
+본 분석에서 사용되는 변수들의 의미는 다음과 같다:
+- **N**: 전체 record 개수 (valid + deleted)
+- **n**: 삭제된 record 개수 (deleted_count)
+- **h**: Tree의 높이 (root부터 leaf까지의 edge 수)
+- **c₁, c₂**: 상수 계수 (알고리즘의 실제 비용을 나타냄)
+
+### B+tree 구조 특성
+
 B+tree의 성능 특성을 분석하면 다음과 같다:
 - **Internal node fanout:** 249
 - **Leaf capacity:** 31 records
@@ -691,11 +703,11 @@ h = 4                          → 31 × 249³ = 478,589,719개
 - 비용: O(h) - leaf 찾기 + 구조 조정
 - h가 2~3이므로 사실상 상수 비용
 
-**Delete를 n번 수행:**
+**Delete를 n번 수행 (n = 삭제된 record 개수):**
 - 총 비용: O(n × h)
-- h ≈ 2\~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
+- h ≈ 2~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
 
-**Bulk Rebuild:**
+**Bulk Rebuild (N = 전체 record 개수):**
 - Leaf 전체 순차 스캔: O(N)
 - 살아있는 record로 leaf 재구성: O(N)
 - Internal level 구성: O(N) 이하
@@ -709,21 +721,23 @@ c₁ × n ≈ c₂ × N
 ⇒ n ≈ (c₂/c₁) × N ≈ N/h
 ```
 
-따라서 **삭제된 record가 전체의 약 1/h 이상**이 되면 bulk rebuild가 이득이다.
+따라서 **삭제된 record가 전체의 약 1/h 이상 (n ≥ N/h)** 이 되면 bulk rebuild가 이득이다.
 
 ### Dynamic Height Estimation
 
 ```c
-int estimate_height(int64_t valid_count) {
-    if (valid_count <= 7719) return 2;
-    else if (valid_count <= 1922031) return 3;
+int estimate_height(int64_t total_count) {
+    if (total_count <= 7719) return 2;
+    else if (total_count <= 1922031) return 3;
     else return 4;
 }
 ```
 
-이를 통해 threshold를 동적으로 계산:
+현재 tree의 실제 크기(valid + deleted)를 기준으로 height를 추정:
 ```c
-int64_t threshold = valid_count / h;
+int64_t total_count = valid_count + deleted_count;
+int h = estimate_height(total_count);
+int64_t threshold = total_count / h;
 ```
 
 - h=2이면: deleted_count ≥ N/2 → rebuild 이득
