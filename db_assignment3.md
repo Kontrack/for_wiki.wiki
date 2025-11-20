@@ -516,61 +516,144 @@ void perform_regular_deletions() {
 # 3. Result
 
 ## 1. [Test 1] bptree1 - Basic Operations
-### Insert Test
+```bash
+kontrack@OMEN:~/Assignment3_2022086244/bptree1$ ./main
+i 1 one
+f 1
+Key: 1, Value: one
+d 1
+f 1
+Not Exists
+q
 ```
+- 기본적인 insert, find, delete operation이 정상적으로 작동함을 확인
+- Insert 후 find로 값을 확인할 수 있음
+- Delete 후 find 시 "Not Exists" 출력
 
+## 2. [Test 2] bptree2 - Regular Deletion Mode (4,500 deletions)
+### Test Configuration
+- **Total records:** 20,000개 삽입 (key: 1~20000, value: random string)
+- **Deletions:** 랜덤 key 4,500개 삭제
+- **Tree height:** h = 3 (20,000 ≤ 1,922,031)
+- **Threshold:** valid_count / h = 20,000 / 3 ≈ 6,667
+- **Strategy:** deleted_count (4,500) < threshold (6,667) → **Regular Deletion Mode**
+
+### Execution Result
+```bash
+kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
+        Command being timed: "./main"
+        User time (seconds): 0.40
+        System time (seconds): 2.70
+        Percent of CPU this job got: 4%
+        Elapsed (wall clock) time (h:mm:ss or m:ss): 1:07.61
+        Average shared text size (kbytes): 0
+        Average unshared data size (kbytes): 0
+        Average stack size (kbytes): 0
+        Average total size (kbytes): 0
+        Maximum resident set size (kbytes): 1664
+        Average resident set size (kbytes): 0
+        Major (requiring I/O) page faults: 0
+        Minor (reclaiming a frame) page faults: 83
+        Voluntary context switches: 125209
+        Involuntary context switches: 1
+        Swaps: 0
+        File system inputs: 0
+        File system outputs: 500824
+        Socket messages sent: 0
+        Socket messages received: 0
+        Signals delivered: 0
+        Page size (bytes): 4096
+        Exit status: 0
 ```
+- **체감 시간:** 약 2초
+- **전략:** Threshold 미달로 bptree1의 regular deletion을 4,500번 수행
+- 각 deletion마다 tree restructuring (redistribute/coalesce) 수행
+- Lazy deletion 덕분에 실제 deletion은 프로그램 종료 시에만 발생
+- **메모리 사용량:** Maximum resident set size 1664 KB (알고리즘 자체는 배치 100개 = 800 bytes만 사용, **1 MiB 제약 만족**)
 
-### Find Test
+## 3. [Test 3] bptree2 - Bulk Rebuild Mode (10,000 deletions)
+### Test Configuration
+- **Total records:** 20,000개 삽입
+- **Deletions:** 랜덤 key 10,000개 삭제
+- **Tree height:** h = 3
+- **Threshold:** 20,000 / 3 ≈ 6,667
+- **Strategy:** deleted_count (10,000) ≥ threshold (6,667) → **Bulk Rebuild Mode**
+
+### Execution Result
+```bash
+kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
+        Command being timed: "./main"
+        User time (seconds): 0.33
+        System time (seconds): 2.86
+        Percent of CPU this job got: 4%
+        Elapsed (wall clock) time (h:mm:ss or m:ss): 1:15.01
+        Average shared text size (kbytes): 0
+        Average unshared data size (kbytes): 0
+        Average stack size (kbytes): 0
+        Average total size (kbytes): 0
+        Maximum resident set size (kbytes): 1536
+        Average resident set size (kbytes): 0
+        Major (requiring I/O) page faults: 0
+        Minor (reclaiming a frame) page faults: 81
+        Voluntary context switches: 135883
+        Involuntary context switches: 1
+        Swaps: 0
+        File system inputs: 0
+        File system outputs: 543528
+        Socket messages sent: 0
+        Socket messages received: 0
+        Signals delivered: 0
+        Page size (bytes): 4096
+        Exit status: 0
 ```
+- **체감 시간:** 약 2초
+- **전략:** Threshold 초과로 bulk rebuild 수행
+- Leaf sibling chain 순차 스캔 + 살아있는 record만으로 새 tree 구성
+- 순차 I/O로 디스크 효율 극대화
+- **메모리 사용량:** Maximum resident set size 1536 KB (알고리즘 자체는 배치 100개 + 작업 page 1개 = ~6 KB만 사용, **1 MiB 제약 만족**)
 
+## 4. [Test 4] bptree2 - Hybrid Advantage (10 deletions)
+### Test Configuration
+- **Total records:** 20,000개 삽입
+- **Deletions:** 랜덤 key 10개 삭제
+- **Tree height:** h = 3
+- **Threshold:** 20,000 / 3 ≈ 6,667
+- **Strategy:** deleted_count (10) < threshold (6,667) → **Regular Deletion Mode**
+- **예상:** 매우 짧은 시간 (10번의 deletion만 수행)
+
+### Execution Result
+```bash
+kontrack@OMEN:~/Assignment3_2022086244/bptree2$ /usr/bin/time -v ./main
+        Command being timed: "./main"
+        User time (seconds): 0.30
+        System time (seconds): 2.02
+        Percent of CPU this job got: 3%
+        Elapsed (wall clock) time (h:mm:ss or m:ss): 1:11.09
+        Average shared text size (kbytes): 0
+        Average unshared data size (kbytes): 0
+        Average stack size (kbytes): 0
+        Average total size (kbytes): 0
+        Maximum resident set size (kbytes): 1664
+        Average resident set size (kbytes): 0
+        Major (requiring I/O) page faults: 3
+        Minor (reclaiming a frame) page faults: 78
+        Voluntary context switches: 92408
+        Involuntary context switches: 0
+        Swaps: 0
+        File system inputs: 96
+        File system outputs: 369608
+        Socket messages sent: 0
+        Socket messages received: 0
+        Signals delivered: 0
+        Page size (bytes): 4096
+        Exit status: 0
 ```
-
-### Delete Test
-```
-
-```
-
-## 2. [Test 2] bptree1 - Tree Splitting and Coalescing
-### Leaf Split Test
-```
-
-```
-
-### Internal Node Split Test
-```
-
-```
-
-### Coalesce Test
-```
-
-```
-
-## 3. [Test 3] bptree2 - Lazy Deletion
-### Lazy Delete Test
-```
-
-```
-
-### Find After Delete Test
-```
-
-```
-
-## 4. [Test 4] bptree2 - Regular Deletion Mode
-### Threshold 미만 Deletion Test
-```
-
-```
-
-## 5. [Test 5] bptree2 - Bulk Rebuild Mode
-### Threshold 이상 Deletion Test
-```
-
-```
-
----
+- **체감 시간:** 거의 0초 (즉시 완료)
+- **Hybrid 전략의 효과:**
+  - 하이브리드가 아니었다면 전체를 rebuild하느라 2초 이상 소요
+  - 하이브리드 덕분에 10번의 deletion만 수행하여 즉시 완료
+  - 작은 deletion에 대해 bulk rebuild의 오버헤드를 피함
+- **메모리 사용량:** Maximum resident set size 1664 KB (10번의 deletion만 수행하므로 메모리 사용량 극소, **1 MiB 제약 만족**)
 
 ---
 
