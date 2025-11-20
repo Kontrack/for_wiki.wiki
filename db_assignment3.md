@@ -584,14 +584,6 @@ void perform_regular_deletions() {
 - Leaf split 후 새로운 leaf page를 생성했을 때, 새 leaf의 `parent_page_offset`을 설정하지 않아 이후 parent로 올라가려 할 때 segmentation fault가 발생했다.
 - 해결: Split 직후 `new_leaf->parent_page_offset = leaf->parent_page_offset`를 설정하고, 이후 `insert_into_parent()`에서 적절히 갱신하도록 했다.
 
-## 3. Deletion Flag와 num_of_keys 불일치 (bptree2)
-- bptree2에서 lazy deletion을 구현할 때, deletion flag만 설정하고 `num_of_keys`는 그대로 유지하도록 했다. 그런데 `db_find()`에서 `num_of_keys`까지만 순회하므로 문제가 없었지만, split이나 redistribute 시 deleted record도 함께 이동하는 문제가 발생했다.
-- 해결: 이는 의도된 동작이다. Lazy deletion에서는 tree structure를 유지하기 위해 deleted record도 그대로 유지하며, 실제 정리는 `db_reorganize()`에서만 수행한다.
-
-## 4. Memory Leak in db_find()
-- `db_find()`가 `malloc()`으로 할당한 메모리를 caller가 free하지 않으면 memory leak이 발생한다. 특히 `db_insert()`에서 duplicate check 시 반환값을 free하지 않아 문제가 생겼다.
-- 해결: `db_insert()`의 duplicate check 부분에서 반환값이 NULL이 아닐 경우 즉시 `free(existing)`을 호출하도록 수정했다.
-
 ---
 
 # 5. db_reorganize에 대한 고찰
