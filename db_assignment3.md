@@ -618,7 +618,7 @@ h = 4                          → 31 × 249³ = 478,589,719개
 
 **Delete를 n번 수행:**
 - 총 비용: O(n × h)
-- h ≈ 2~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
+- h ≈ 2\~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
 
 **Bulk Rebuild:**
 - Leaf 전체 순차 스캔: O(N)
