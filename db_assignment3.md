@@ -705,7 +705,7 @@ h = 4                          → 31 × 249³ = 478,589,719개
 
 **Delete를 n번 수행 (n = 삭제된 record 개수):**
 - 총 비용: O(n × h)
-- h ≈ 2~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
+- h ≈ 2\~3이므로 T_delete ≈ c₁ × n (c₁ ≈ 2~3)
 
 **Bulk Rebuild (N = 전체 record 개수):**
 - Leaf 전체 순차 스캔: O(N)
