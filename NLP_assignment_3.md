@@ -50,8 +50,8 @@ I implemented and compared five different decoding strategies. Below is a detail
 
 **Observed Performance**: In the story generation task, greedy decoding produced coherent but somewhat generic continuations. For example: "As the storm raged on, the lighthouse's beam swept across the dark waters, illuminating a small boat in the distance."
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/850ddc38-4e74-4616-8da7-20cb4a0e8987" />
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/a78a432d-e9a2-4ccb-8f54-3f08370f1939" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/850ddc38-4e74-4616-8da7-20cb4a0e8987" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/a78a432d-e9a2-4ccb-8f54-3f08370f1939" />
 
 
 ### 2.2 Beam Search
@@ -72,7 +72,7 @@ I implemented and compared five different decoding strategies. Below is a detail
 
 **Observed Performance**: Beam search consistently produced more polished and coherent outputs. In the complex reasoning questions, it provided well-structured step-by-step solutions. Example: "Step 1: Sarah has 8 red marbles and 12 blue marbles, for a total of 20 marbles."
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/d9aacf84-102d-4c47-ac28-cbc1050a3adf" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/d9aacf84-102d-4c47-ac28-cbc1050a3adf" />
 
 ### 2.3 Top-K Sampling
 
@@ -134,16 +134,16 @@ I implemented and compared five different decoding strategies. Below is a detail
 - Top-k and top-p sampling generated more creative and engaging narratives with varied vocabulary
 - Contrastive search provided the best balance, creating detailed descriptions with character-specific details
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/76011023-1230-47a4-935a-afa78aefdb54" />
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/de8858b7-f35b-4e24-aa82-eb3c069c8561" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/76011023-1230-47a4-935a-afa78aefdb54" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/de8858b7-f35b-4e24-aa82-eb3c069c8561" />
 
 **Complex Reasoning Tasks**:
 - Beam search excelled at structured, step-by-step problem solving
 - Few-shot prompting with beam search correctly solved the marble problem (11 marbles)
 - Chain-of-thought prompting improved reasoning transparency
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/0abe3857-4cb0-4810-a11f-24fc769b27e6" />
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/16e2fcf2-838f-492c-b9a7-ec19fd746740" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/0abe3857-4cb0-4810-a11f-24fc769b27e6" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/16e2fcf2-838f-492c-b9a7-ec19fd746740" />
 
 **Story Cloze Test Performance** (see Section 4 for detailed analysis):
 - Contrastive: Best on BLEU (0.0220), ROUGE-1 (0.2963), ROUGE-2 (0.0800), ROUGE-L (0.2963)
@@ -179,7 +179,7 @@ The model correctly solved: "Sarah has 11 marbles" by following the pattern:
 
 However, there was a calculation discrepancy in the final step. The model produced 11 marbles in one instance and 13 in another, highlighting sensitivity to prompting and sampling variations.
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/187216a7-9419-4156-a011-428f3a073125" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/187216a7-9419-4156-a011-428f3a073125" />
 
 ### 3.2 Chain-of-Thought (CoT) Prompting
 
@@ -208,7 +208,7 @@ Sarah loses half of her marbles, which is: 27 / 2 = 13.5 marbles.
 Since you can't have a fraction of a marble, Sarah has 13 marbles left.
 ```
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/21f06097-6e46-4b2e-bea3-032510c2aeb5" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/21f06097-6e46-4b2e-bea3-032510c2aeb5" />
 
 ### 3.3 Comparative Evaluation
 
@@ -317,9 +317,9 @@ I implemented three complementary evaluation metrics:
 
 The slightly lower semantic similarity (0.5910 vs 0.6067 for top-p) is offset by far superior lexical metrics, making it the best overall strategy.
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/53ce8423-2d84-4646-9564-888ad8b20474" />
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/9e90cf1e-3d95-4f8c-9b10-b6427bcf7587" />
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/fdf6d8e1-2977-4262-ac5f-aa27d3427024" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/53ce8423-2d84-4646-9564-888ad8b20474" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/9e90cf1e-3d95-4f8c-9b10-b6427bcf7587" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/fdf6d8e1-2977-4262-ac5f-aa27d3427024" />
 
 ### 4.4 Overall Performance Ranking
 
