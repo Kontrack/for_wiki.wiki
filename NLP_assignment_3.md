@@ -330,7 +330,7 @@ The slightly lower semantic similarity (0.5910 vs 0.6067 for top-p) is offset by
 4. Top-K: 0.1753
 5. Greedy: 0.1534
 
-<img width="2880" height="1704" alt="image" src="https://github.com/user-attachments/assets/8406edda-09a3-4060-a763-23563d5ca1b1" />
+<img width="2880" height="auto" alt="image" src="https://github.com/user-attachments/assets/8406edda-09a3-4060-a763-23563d5ca1b1" />
 
 ### 4.5 Best Strategy and Metric Selection
 
