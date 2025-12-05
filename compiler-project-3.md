@@ -511,7 +511,7 @@ Type Checking Finished
 
 **실행 결과 비교 (diff)**:
 
-<img width="1344" height="296" alt="image" src="https://github.com/user-attachments/assets/bdc7ee74-043c-4af7-8ddf-1c262e45cdf0" />
+<img width="1344" height="auto" alt="image" src="https://github.com/user-attachments/assets/bdc7ee74-043c-4af7-8ddf-1c262e45cdf0" />
 
 - Function `x`: parameter 1개 (int y)로 정의됨
 - Function call `x(a, b, c)`: 3개의 argument 전달
