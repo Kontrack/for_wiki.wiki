@@ -423,7 +423,7 @@ Type Checking Finished
 
 **실행 결과 비교 (diff)**:
 
-<img width="1352" height="292" alt="image" src="https://github.com/user-attachments/assets/cccac9f6-2d64-4e7e-b59c-e46630b753c3" />
+<img width="1352" height="auto" alt="image" src="https://github.com/user-attachments/assets/cccac9f6-2d64-4e7e-b59c-e46630b753c3" />
 
 
 - Built-in function `input()`, `output()`이 line 0에 정상 등록됨
