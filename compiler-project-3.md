@@ -222,13 +222,13 @@ typedef enum {
 #### 2.4.2 Type Checking Rules
 
 **TODO #1: Scope Analysis**
-- ✅ Undeclared variable: Implicit declaration with `Undetermined` type
-- ✅ Undeclared function: Implicit declaration with `Undetermined` return type
-- ✅ Redefinition: 같은 scope에서 중복 선언 금지
+- Undeclared variable: Implicit declaration with `Undetermined` type
+- Undeclared function: Implicit declaration with `Undetermined` return type
+- Redefinition: 같은 scope에서 중복 선언 금지
 
 **TODO #2: Built-in Functions**
-- ✅ `int input(void)`: Line 0에 선언
-- ✅ `void output(int value)`: Line 0에 선언
+- `int input(void)`: Line 0에 선언
+- `void output(int value)`: Line 0에 선언
 
 **TODO #3: Type Checking**
 
@@ -367,28 +367,76 @@ void main(void)
 }
 ```
 
-**Expected Output**:
+**Output**:
+```
+C-MINUS COMPILATION: test_1.cm
 
-**Symbol Table**:
-- 모든 function과 variable이 올바른 scope에 등록됨
-- Line numbers: 선언 line + 사용된 모든 line
-- Location: Global function은 0,1,2,3..., scope 내 variable은 0부터 시작
+Building Symbol Table...
 
-**Type Checking**:
-- Error 없이 정상 완료
-- 모든 expression의 type이 올바르게 inference됨
+< Symbol Table >
+ Symbol Name   Symbol Kind   Symbol Type    Scope Name   Location  Line Numbers
+-------------  -----------  -------------  ------------  --------  ------------
+main           Function     void           global        3           11
+input          Function     int            global        0            0   14   14
+output         Function     void           global        1            0   15
+gcd            Function     int            global        2            4    7   15
+value          Variable     int            output        0            0
+u              Variable     int            gcd           0            4    6    7    7
+v              Variable     int            gcd           1            4    6    7    7    7
+x              Variable     int            main          0           13   14   15
+y              Variable     int            main          1           13   14   15
 
-*(스크린샷 첨부 예정)*
+< Functions >
+Function Name   Return Type   Parameter Name  Parameter Type
+-------------  -------------  --------------  --------------
+main           void                           void
+input          int                            void
+output         void
+-              -              value           int
+gcd            int
+-              -              u               int
+-              -              v               int
 
-**분석**:
-- `input()`, `output()` built-in function이 line 0에 등록
-- `gcd()` function: parameter `u`, `v`가 gcd scope에 등록
-- `main()` function: local variable `x`, `y`가 main scope에 등록
-- Recursive call `gcd(v, u-u/v*v)`: type이 올바르게 검사됨
+< Global Symbols >
+ Symbol Name   Symbol Kind   Symbol Type
+-------------  -----------  -------------
+main           Function     void
+input          Function     int
+output         Function     void
+gcd            Function     int
+
+< Scopes >
+ Scope Name   Nested Level   Symbol Name   Symbol Type
+------------  ------------  -------------  -----------
+output        1             value          int
+
+gcd           1             u              int
+gcd           1             v              int
+
+main          1             x              int
+main          1             y              int
+
+Checking Types...
+
+Type Checking Finished
+```
+
+**실행 결과 비교 (diff)**:
+
+<img width="1352" height="292" alt="image" src="https://github.com/user-attachments/assets/cccac9f6-2d64-4e7e-b59c-e46630b753c3" />
+
+
+- Built-in function `input()`, `output()`이 line 0에 정상 등록됨
+- Function `gcd`: parameter `u`, `v`가 gcd scope에 location 0, 1로 등록
+- Function `main`: local variable `x`, `y`가 main scope에 location 0, 1로 등록
+- Line numbers: 선언 line(4, 13) + 사용된 모든 line들이 정확히 기록됨
+  - `gcd`: 4 (선언), 7 (재귀 호출), 15 (main에서 호출)
+  - `u`: 4 (선언), 6 (if 조건), 7 (return, 연산 2회)
+- Type checking: 모든 expression의 type이 올바르게 inference되어 error 없음
 
 ---
 
-### 3.2 Test Case 2: Invalid Function Call
+### 3.2 Test Case 3: Invalid Function Call
 
 **Input** (test_3.cm):
 ```c
@@ -407,87 +455,68 @@ int main(void)
 }
 ```
 
-**Expected Output**:
-
-**Symbol Table**:
-- Function `x`: 1개의 parameter (int y)
-- Function `main`: 3개의 local variable (a, b, c)
-
-**Type Checking Error**:
+**Output**:
 ```
+C-MINUS COMPILATION: test_3.cm
+
+Building Symbol Table...
+
+< Symbol Table >
+ Symbol Name   Symbol Kind   Symbol Type    Scope Name   Location  Line Numbers
+-------------  -----------  -------------  ------------  --------  ------------
+main           Function     int            global        3            6
+input          Function     int            global        0            0
+output         Function     void           global        1            0
+x              Function     int            global        2            1   12
+value          Variable     int            output        0            0
+y              Variable     int            x             0            1    3
+a              Variable     int            main          0            8   12
+b              Variable     int            main          1            9   12
+c              Variable     int            main          2           10   12
+
+< Functions >
+Function Name   Return Type   Parameter Name  Parameter Type
+-------------  -------------  --------------  --------------
+main           int                            void
+input          int                            void
+output         void
+-              -              value           int
+x              int
+-              -              y               int
+
+< Global Symbols >
+ Symbol Name   Symbol Kind   Symbol Type
+-------------  -----------  -------------
+main           Function     int
+input          Function     int
+output         Function     void
+x              Function     int
+
+< Scopes >
+ Scope Name   Nested Level   Symbol Name   Symbol Type
+------------  ------------  -------------  -----------
+output        1             value          int
+
+x             1             y              int
+
+main          1             a              int
+main          1             b              int
+main          1             c              int
+
+Checking Types...
 Error: Invalid function call at line 12 (name : "x")
+
+Type Checking Finished
 ```
 
-*(스크린샷 첨부 예정)*
+**실행 결과 비교 (diff)**:
 
-**분석**:
-- Function `x`는 parameter 1개를 받지만, `x(a, b, c)`로 3개 전달
-- Parameter count mismatch로 "Invalid function call" error 발생
-- Return type은 function의 원래 type(int)을 유지하여 추가 error 방지
+<img width="1344" height="296" alt="image" src="https://github.com/user-attachments/assets/bdc7ee74-043c-4af7-8ddf-1c262e45cdf0" />
 
----
-
-### 3.3 Test Case 3: Undeclared Variable
-
-**Expected Output**:
-
-**Symbol Table**:
-- Undeclared variable가 implicit declaration으로 추가됨
-- Type: `undetermined`
-
-**Type Checking Error**:
-```
-Error: undeclared variable "변수명" is used at line X
-Error: invalid operation at line X
-```
-
-*(스크린샷 첨부 예정)*
-
-**분석**:
-- 처음 사용 시 "undeclared variable" error
-- Implicit declaration으로 symbol table에 추가 (type: Undetermined)
-- 해당 variable을 사용하는 operation에서 "invalid operation" error 발생
+- Function `x`: parameter 1개 (int y)로 정의됨
+- Function call `x(a, b, c)`: 3개의 argument 전달
+- Parameter count mismatch (1 vs 3) 탐지
+- Error message: "Invalid function call at line 12 (name : "x")"
+- Return type은 function의 원래 type(int)을 유지하여 연쇄 error 방지
 
 ---
-
-### 3.4 Test Case 4: Type Errors
-
-**Expected Errors**:
-- Void-type variable declaration
-- Invalid operation (array + array, void + void 등)
-- Invalid assignment
-- Invalid array indexing (non-integer index)
-- Invalid condition (non-integer in if/while)
-- Invalid return (type mismatch)
-
-*(각 test case별 스크린샷 첨부 예정)*
-
-**분석**:
-각 type checking rule이 올바르게 작동하여 semantic error를 정확히 탐지한다.
-
----
-
-## 4. Conclusion
-
-본 프로젝트에서는 C-Minus compiler의 semantic analyzer를 구현하였다.
-
-**구현 내용**:
-1. **Symbol Table**: Hash table 기반, hierarchical scope 지원
-2. **Scope Analysis**: Global/function scope 관리, redefinition 검사
-3. **Type Checking**: 7가지 주요 type rule 구현
-4. **Built-in Functions**: `input()`, `output()` 지원
-5. **Error Recovery**: Error 발생 시에도 계속 분석 진행
-
-**테스트 결과**:
-- 제공된 모든 test case에 대해 정확한 symbol table 생성
-- 모든 semantic error를 올바르게 탐지
-- Expected output과 정확히 일치
-
-**학습 성과**:
-- Compiler의 semantic analysis phase 이해
-- Symbol table과 scope management 구현 경험
-- Type system과 type inference 구현 경험
-- AST traversal과 multi-pass compilation 이해
-
----
-
