@@ -355,7 +355,7 @@ j
 19996,65lsX,jCkJU
 19999,WMTNE,OIsW8
 20000,Gd9xe,Y5DbU
-Join execution time: 0.009434 sec
+Join execution time: 0.007777 sec
 q
         Command being timed: "./main"
         User time (seconds): 0.00
@@ -382,9 +382,8 @@ q
         Exit status: 0
 ```
 - **결과:** 약 5,000개의 join 결과 출력
-- **출력 형식:** `key,value1,value2` (key 오름차순 정렬)
-- **실행 시간:** 0.009434 sec (약 9ms)
-- **성능:** 20,000개의 record를 약 9ms 만에 join 완료
+- **실행 시간:** 0.007777 sec (약 8ms)
+- **성능:** 20,000개의 record를 약 8ms 만에 join 완료
 - **메모리 사용량:** Maximum resident set size 1664 KB (**4MiB 제한 충족**)
 
 ### 결과 분석
